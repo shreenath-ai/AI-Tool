@@ -43,7 +43,7 @@ A short synthetic passage was successfully rewritten locally in approximately 5â
 - Tests cover isolation, score denominators, verified overlaps, Unicode locations, DOCX/XXE/compression limits, scanned and text PDF behaviour, origin/CSRF checks, SSRF address checks, recovery, idempotency, deletion and restore.
 - Source fetch supports public HTML/plain text only. A real retrieval from example.com and a verified exact-match self-check passed. This does not measure source-discovery recall. Optional search has not been live-tested because no user search key is configured.
 
-Final automated result: **61 passed**, with one dependency deprecation warning about Starlette's HTTPX test-client integration. JavaScript syntax, Python compilation and installed dependency consistency checks passed. The test suite is not a substitute for the open launch gates below. GitHub CI is configured but has not run remotely; there is no remote repository configured.
+Final local automated result: **61 passed**, with one dependency deprecation warning about Starlette's HTTPX test-client integration. JavaScript syntax, Python compilation and installed dependency consistency checks passed. The test suite is not a substitute for the open launch gates below. The project is connected to https://github.com/shreenath-ai/AI-Tool on `main`. GitHub CI is configured; consult the repository's Actions page for current remote results.
 
 ## Open launch gates
 
