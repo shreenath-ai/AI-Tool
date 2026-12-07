@@ -1,0 +1,104 @@
+# Writing Lab
+
+A local-first, three-feature writing-analysis prototype: an owned trained detector, evidence-backed exact similarity, and a separate local humanizer.
+
+**Current state: local research build, not a launch-ready public service.** No Turnitin integration or bypass claim. No hosting account, paid API, or GPU is required to run the local build.
+
+## Open the app
+
+From PowerShell in this folder:
+
+```powershell
+.\start.ps1
+```
+
+Open http://127.0.0.1:8765 and create the owner account. There is no default owner password. To stop the project's recorded services:
+
+```powershell
+.\stop.ps1
+```
+
+The app and model listen on loopback only. Do not expose them publicly or bind to `0.0.0.0` as a shortcut to deployment. The model endpoint is authenticated with a generated local key; the browser never receives that key.
+
+## Workflows
+
+1. Upload TXT, DOCX, or text-based PDF (10 MB / 5,000 extracted words).
+2. Review extraction, omissions and reading order; confirm English-language prose. Language is user-declared, not automatically verified.
+3. Analyse with our trained research model and/or exact similarity. Upload and confirm references first, or supply public HTML/plain-text URLs.
+4. Open Humanizer, select a passage and generate a local candidate. Review the diff and individual item changes, then explicitly save a new immutable version.
+5. View Activity for durable job states, cancellation and reproducibility exports. Document versions export as TXT.
+
+The local model is Qwen2.5-1.5B-Instruct, Q4_K_M GGUF, run with CPU llama.cpp. We build the workflow, not its foundation model. Downloaded artifacts and numerical detector weights stay under `models/` and are excluded from Git.
+
+## Detector limitations and release gate
+
+The first classifier is trained from scratch using TF-IDF word/character features and logistic regression. It is not a wrapper around a commercial detector. Models export numerical weights and vocabulary, with hashes and split manifests, not executable pickle files.
+
+The initial bounded RAID experiment failed to demonstrate sufficient recall at the selected conservative threshold. The held-out test is already used and must not be tuned against. See [the implementation status](docs/STATUS.md) and `models/detector/evaluation.json` for actual results. The UI shows experimental passage scores only; no categorical flags or document AI percentage.
+
+The downloaded research sample's dataset card lists MIT, but upstream human-text commercial rights have not been independently cleared. This artifact is **local research only**. User uploads are never used for training by default. A fresh, permissioned and representative validation programme is required before public launch.
+
+## What similarity measures
+
+`S = 100 × unique matched eligible word positions / all eligible word positions`.
+
+All extracted word tokens are eligible for similarity, including tables, headings, quotes and reference lists. This first version has no automatic bibliography/quote exclusions or common-phrase filter. Exact match minimum: 12 words. Token shingles retrieve candidates; actual tokens verify matches. Overlap across sources counts once. No eligible words or no available sources means not assessable. A successfully checked source with no match produces zero observed coverage. DOCX table blocks are excluded from prose tools; PDF tables cannot be classified automatically, so table-heavy PDFs must not be used for prose detection/revision in this build.
+
+This is neither plagiarism adjudication nor Turnitin's formula. Source discovery is sampled, not comprehensive. Failed retrievals remain visible. Source snapshots in results contain matching excerpts and text hashes, not a permanent archive of entire web pages.
+
+## Optional web search
+
+Without a key, uploaded references and supplied URLs work. Automatic discovery remains explicitly unavailable; there is no fabricated fallback.
+
+To configure your own free search account, set `TAVILY_API_KEY` in the launching environment without committing it. Keep pay-as-you-go disabled in the provider account. The application reserves at most 900 Basic Search calls per local calendar month, with no automatic retries or paid extraction. This app-side cap does not cover uses of the same key outside the app.
+
+Review the exact outgoing excerpts and provide per-document consent. The beta does not automatically anonymise them. Provider retention/processing terms must be reviewed before sensitive documents are enabled. URLs are fetched with public-IP validation, address pinning, redirect revalidation, bounded time and response size. Paywalled, blocked, compressed or unsupported sources may not be retrievable.
+
+## Installation on another machine
+
+Python 3.13 and a CPU with sufficient RAM are required. The current development environment reuses existing system NumPy/SciPy/scikit-learn installations through a virtual environment. For a clean machine, install the pinned requirements into an ordinary isolated environment:
+
+```powershell
+python -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+.\.venv\Scripts\python.exe scripts\setup_models.py
+```
+
+The model setup script downloads only official CPU binaries and model files, verifies publisher hashes when available, and records the model revision and hashes. Files are stored under the project on D:, not under a C: model cache.
+
+Research-only dataset and detector setup:
+
+```powershell
+.\.venv\Scripts\python.exe scripts\collect_research_data.py
+.\.venv\Scripts\python.exe scripts\train_detector.py
+```
+
+Do not rerun training to select better results on an already-used test set. Preserve prior reports and designate a fresh test protocol for a new experiment.
+
+## Verification
+
+```powershell
+.\.venv\Scripts\python.exe -m pytest -q
+node --check static\app.js
+.\.venv\Scripts\python.exe scripts\benchmark_rewriter.py
+.\.venv\Scripts\python.exe scripts\smoke_live.py
+```
+
+Unit/integration tests use temporary databases and explicit model doubles only where stated. `smoke_live.py` exercises the real model and durable worker through HTTP, using a separate synthetic QA account/database on port 8766. It does not create an account in the owner's port-8765 app. QA credentials are disposable, hardcoded test fixtures and must never be reused for a real deployment. It leaves its QA services running for browser inspection; their PIDs are in `runtime/qa/services.json`.
+
+Stop only the synthetic QA services with `.\stop.ps1 -QA`. This leaves the owner's app running.
+
+## Retention and recovery
+
+While the worker runs, expired documents are purged hourly after seven days from document creation, including all versions and associated jobs/results. Deletion keeps a minimal document-ID tombstone in a separate ledger so a restore cannot reintroduce deleted documents. Original binaries, extraction files, query configurations and exports in stored jobs are removed together. User-downloaded exports are outside the app's control.
+
+```powershell
+.\.venv\Scripts\python.exe -m writinglab.maintenance purge
+.\.venv\Scripts\python.exe -m writinglab.maintenance backup
+```
+
+Daily backups occur while the worker remains running; snapshots have a two-day pruning window applied at backup time. Backups are local only, unencrypted, and are not protection against disk failure. Restore is operator-only: stop all project services first, then use `maintenance restore --snapshot <complete snapshot directory>`. It invalidates sessions, reapplies the current deletion ledger, and marks interrupted jobs failed. Never delete the current deletion ledger when restoring.
+
+## Deployment is not complete
+
+Before a private remote beta: obtain a host, measure model capacity under load, enforce parser memory limits, provision HTTPS and secure cookies, configure allowed hosts, isolate the fetcher/parser, review processor terms and privacy notices, test off-host recovery, validate the detector on cleared data, and complete independent revision quality review. No cash hosting or provider commitment has been made. Founder labour is excluded from all cash estimates.

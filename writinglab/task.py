@@ -1,0 +1,87 @@
+"""One disposable job process. Parent worker enforces a wall-clock deadline."""
+import json
+import sys
+import time
+from . import db
+from .text import sha
+
+def run(job_id):
+    with db.connection() as con:
+        row = con.execute("SELECT * FROM jobs WHERE id=? AND state='running' AND cancel=0", (job_id,)).fetchone()
+        if not row:
+            return
+        job = dict(row)
+        version = con.execute("SELECT * FROM versions WHERE id=?", (job["version"],)).fetchone()
+    cfg = json.loads(job["config"])
+    partial = False
+    try:
+        if job["kind"] == "extract":
+            from .extract import extract
+            data = (db.version_path(job["version"]) / "source").read_bytes()
+            result = extract(data, version["filename"])
+        elif job["kind"] == "rewrite":
+            from .rewriter import rewrite
+            ex = db.extraction(job["version"])
+            result = rewrite(ex["text"][cfg["start"]:cfg["end"]], cfg["protected"])
+        else:
+            ex = db.extraction(job["version"])
+            result = {"document_sha256": ex["text_sha256"], "version_id": job["version"], "errors": [], "created": time.time()}
+            if cfg["detector"]:
+                try:
+                    from .detector import Detector
+                    result["detector"] = Detector().analyse(ex)
+                except FileNotFoundError:
+                    result["errors"].append("MODEL_UNAVAILABLE: Detector has not been trained.")
+                    partial = True
+            if cfg["similarity"]:
+                from .similarity import compare
+                from .sources import fetch, search, SourceError
+                references = []
+                for ref in cfg["reference_ids"]:
+                    with db.connection() as con:
+                        owned = con.execute("SELECT v.id,d.title FROM versions v JOIN documents d ON d.id=v.document WHERE v.id=? AND d.owner=? AND v.reviewed=1", (ref, job["owner"])).fetchone()
+                    if owned:
+                        references.append({"id": ref, "title": owned["title"], "text": db.extraction(ref)["text"], "kind": "uploaded_reference"})
+                    else:
+                        result["errors"].append("REFERENCE_UNAVAILABLE: A selected reference was removed.")
+                urls = list(cfg["urls"])
+                if cfg["search_queries"]:
+                    try:
+                        found, errors = search(cfg["search_queries"])
+                        urls += found
+                        result["errors"] += errors
+                    except SourceError as exc:
+                        result["errors"].append(str(exc))
+                attempted = list(dict.fromkeys(urls))[:20]
+                for url in attempted:
+                    try:
+                        references.append(fetch(url))
+                    except SourceError as exc:
+                        result["errors"].append(str(exc))
+                result["similarity"] = compare(ex["text"], references)
+                result["similarity"]["discovery"] = {"queries_attempted": len(cfg["search_queries"]), "urls_attempted": len(attempted),
+                    "verified_web_sources": sum(bool(r.get("verified_fetch")) for r in references), "complete_web_coverage": False}
+                if not references:
+                    result["similarity"]["state"] = "sources_unavailable"
+                    result["similarity"]["coverage"] = None
+                    result["errors"].append("NO_SOURCES: Add a verified reference or retrieve a source; no coverage score can be assessed.")
+                partial = partial or bool(result["errors"])
+        with db.connection() as con:
+            con.execute("BEGIN IMMEDIATE")
+            current = con.execute("SELECT state,cancel FROM jobs WHERE id=?", (job_id,)).fetchone()
+            if not current or current["cancel"] or current["state"] != "running":
+                return
+            if job["kind"] == "extract":
+                db.write_json(db.version_path(job["version"]) / "extraction.json", result)
+                stored = {k: v for k, v in result.items() if k not in ("text", "blocks")}
+            else:
+                stored = result
+            con.execute("UPDATE jobs SET state=?,stage='Complete',result=?,heartbeat=? WHERE id=?", ("partial" if partial else "succeeded", json.dumps(stored), time.time(), job_id))
+    except Exception as exc:
+        # Only known validation messages cross the process boundary; no raw parser/provider traces.
+        message = str(exc) if isinstance(exc, ValueError) else "PROCESSING_FAILED: No result was saved; retry after checking the input/model."
+        with db.connection() as con:
+            con.execute("UPDATE jobs SET state='failed',stage='Failed',error=? WHERE id=? AND state='running'", (message[:500], job_id))
+
+if __name__ == "__main__":
+    run(sys.argv[1])

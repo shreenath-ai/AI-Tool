@@ -1,0 +1,11 @@
+fastapi==0.165.2
+uvicorn==0.55.0
+python-multipart==0.0.34
+pypdf==7.3.0
+defusedxml==0.7.1
+httpx==0.29.0
+argon2-cffi==25.1.0
+numpy==2.4.1
+scipy==1.17.1
+scikit-learn==1.8.0
+pytest==9.2.0

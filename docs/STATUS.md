@@ -1,0 +1,57 @@
+# Implementation status
+
+Prepared 7 December 2026. All three capabilities exist in the local research build. This is not a statement that all public-launch gates have passed.
+
+## Implemented
+
+- FastAPI backend, separate persistent worker, SQLite WAL, bounded job queue, cancellation and stale-job recovery.
+- Owner setup, Argon2 password hashing, expiring sessions and single-use invitations capped at three users.
+- Same-origin and CSRF checks, user ownership on document/version/job/export routes, login rate limiting and trusted hosts.
+- TXT, DOCX and text-PDF extraction with code-point locations, confirmation gate and unsupported-content warnings.
+- DOCX ZIP/expansion limits and disabled XML entities; extraction runs in a disposable child process with a timeout.
+- Deterministic exact similarity, verified source excerpts, hash/location evidence and deduplicated coverage.
+- Optional search adapter with explicit excerpt approval and a conservative application-side quota.
+- Our fitted TF-IDF/logistic classifier with numerical artifact export, integrity hashes and held-out-generator experiment.
+- Local quantised rewriting, item comparison, visible diff, review gate, immutable accepted versions.
+- Evidence JSON and TXT exports; cascading deletion, retention purge, online SQLite backup and tombstone-aware restore.
+- UI for Analyse, Humanizer, Activity and model/method limitations.
+
+## Actual initial detector experiment
+
+Bounded RAID samples: 755 usable rows collected; 532 used after grouped partition/generator filtering. Non-random sample, two populated domains, older generators. Upstream commercial rights not cleared.
+
+- Train: 324 parent documents; validation: 129; test: 79.
+- Held-out AI generator: cohere, never used in training or validation.
+- Validation-selected threshold: 0.5658807931852105.
+- Test: TN 40, FP 0, FN 37, TP 2.
+- Recall: 5.13%; observed FPR: 0%; AUROC: 0.8897.
+- With zero FP among only 40 human documents, one-sided 95% upper FPR bound is about 7.22%.
+
+**This model is not validated for public launch.** The nonzero ranking signal does not repair the failed operating-point performance. Preserve this failure; do not lower the threshold against the test set. Categorical flags and document AI percentages remain disabled.
+
+## Initial rewriting evidence
+
+A short synthetic passage was successfully rewritten locally in approximately 5–7 seconds. This is a smoke result, not a 500-word p95 measurement or semantic-preservation guarantee. More probe evidence is written to `runtime/verification/rewriter-probes.json` when the benchmark completes. Independent human review is still required.
+
+## Verification completed on this machine
+
+- Real HTTP/worker smoke passed: upload, extraction confirmation, numerical detector inference on scored prose, 100% exact coverage against a supplied synthetic reference, local model generation, review rejection, explicit acceptance into a new version, original immutability and JSON export.
+- Ten short synthetic generation probes took approximately 4.2–6.1 seconds; a 374-word probe took 41.68 seconds.
+- One synthetic 500-word stress request took 39.6 seconds and reported 25 preservation-item changes. This is timing evidence only; it is not an accepted revision or evidence that the preservation-quality gate passes. No p95/SLA is established from a single request.
+- Observed model process working set was approximately 1.81 GiB after these requests; whole-host peak/load and concurrent-user capacity still need evaluation.
+- Browser review covered sign-in, extraction preview, activity, model disclosures and visible revision comparison. A polling issue that unnecessarily rebuilt controls was corrected. Version selection was added to the document preview.
+- Tests cover isolation, score denominators, verified overlaps, Unicode locations, DOCX/XXE/compression limits, scanned and text PDF behaviour, origin/CSRF checks, SSRF address checks, recovery, idempotency, deletion and restore.
+- Source fetch supports public HTML/plain text only. A real retrieval from example.com and a verified exact-match self-check passed. This does not measure source-discovery recall. Optional search has not been live-tested because no user search key is configured.
+
+Final automated result: **61 passed**, with one dependency deprecation warning about Starlette's HTTPX test-client integration. JavaScript syntax, Python compilation and installed dependency consistency checks passed. The test suite is not a substitute for the open launch gates below. GitHub CI is configured but has not run remotely; there is no remote repository configured.
+
+## Open launch gates
+
+1. Detector data rights, shortcut/near-duplicate audit, modern-generator coverage and fresh representative evaluation.
+2. Rewriting quality review over at least the agreed fixture set; long-request latency and RAM measurement; concurrent/queued behaviour.
+3. Stronger parser memory/process isolation. Timeout and ZIP limits are present; a hardened resource sandbox is not.
+4. Real search credentials, provider processing terms and source-discovery recall measurements. No paid key is configured.
+5. Live hosting, HTTPS, secure-cookie deployment config, off-host encrypted backup and operational ownership.
+6. Privacy/retention notices reviewed for the actual startup operator and deployment environment.
+
+No Turnitin access, integration, university licence, commercial hosting account, paid generation service, or guaranteed external-detector outcome is assumed.

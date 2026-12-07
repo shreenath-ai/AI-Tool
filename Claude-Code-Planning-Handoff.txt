@@ -1,0 +1,234 @@
+CLAUDE CODE — STARTUP PLANNING AND TECHNICAL REVIEW HANDOFF
+Prepared: 7 December 2026
+Status: Planning only. Implementation is NOT authorised.
+
+INSTRUCTIONS TO CLAUDE CODE
+
+Act as a backend engineer, ML reviewer, and QA reviewer. Inspect the repository and applicable instructions first. Review this plan, identify weaknesses, and propose concrete corrections. Do not write application code, install dependencies, create paid accounts, deploy, or submit documents to external services. Wait for explicit approval before implementation.
+
+Distinguish verified facts, vendor claims, research findings, assumptions, and recommendations. Verify changeable technical claims against primary sources. Ask at most five high-impact questions after making independent progress. End with a reviewable corrected plan and acceptance checklist.
+
+FOUNDER CONTEXT AND CURRENT DECISIONS
+
+- This is an independent startup, not a university project or integration.
+- The founder is an AI engineer and QA tester.
+- Target a live, limited beta after one week, with one developer and 35–45 focused hours.
+- Exclude the founder's labour, hourly rate, and opportunity cost from ALL monetary estimates. Hours are scheduling estimates only.
+- Do not assume a GPU, paid APIs, purchased compute, or Turnitin API access.
+- Initial pilot: three invited users; one active processing job at a time.
+- English only; DOCX, text-based PDF, TXT; maximum 10 MB and 5,000 extracted words.
+- Selected-passage rewriting, initially up to 500 words per request.
+- Text export is sufficient. Original-layout DOCX/PDF export is deferred.
+- Open-web source discovery is important, but coverage must be described honestly.
+- Paid usage stays disabled unless explicitly authorised.
+
+PRODUCT STRUCTURE
+
+1. Integrated analysis engine
+   a. Our own trained AI-writing detector with passage-level results.
+   b. Our own similarity checker with traceable matching-source evidence.
+   c. Separate scores and denominators; no combined originality score.
+
+2. Separate humanizer
+   a. Improve clarity and natural expression while preserving meaning.
+   b. Use an existing local open-weight rewriting model initially.
+   c. We own the workflow and checks; do not claim we trained its foundation model.
+   d. Show a visible diff, preservation warnings, and explicit acceptance.
+   e. Accepted revisions can be sent separately to the analysis engine.
+
+3. Optional external evaluation
+   a. Users MAY provide authorised Turnitin reports later, or never.
+   b. Reports and Turnitin access are NOT startup or MVP prerequisites.
+   c. Report import is an optional extension, outside the core first-week backlog.
+   d. No report: external report not provided, never zero.
+   e. One report: version-specific observation only.
+   f. Paired compatible reports: original/revised comparison with settings and limitations.
+   g. Future commercial integration requires direct eligibility/licensing verification with Turnitin.
+
+CLAIMS AND RESEARCH BOUNDARY
+
+The founder wants to investigate whether revisions reduce Turnitin AI-writing results. Published research shows reductions under some conditions, while newer detectors also train on rewritten text. Treat transfer and durability as unverified for OUR system.
+
+Never promise a hardcoded Turnitin formula, guaranteed bypass, 0% scores, or 99.99% success. Do not label our formulas as Turnitin's. Do not present low scores as proof of human authorship. Similarity coverage is not a plagiarism judgment.
+
+For the MVP, optimise writing quality and preservation. Do not implement a detector-minimisation loop. External score changes are experimental observations, measured only when authorised reports exist.
+
+ALGORITHM CONTRACT
+
+Similarity coverage — deterministic:
+S = 100 * M / W
+M = unique eligible document word positions in verified matching spans.
+W = total eligible document word positions.
+Merge overlaps before counting. A span matching three sources counts once.
+W = 0 => not assessable.
+
+Matching — deterministic:
+Normalise a separate copy of the extraction, preserving a reverse location map.
+Use overlapping word shingles, positional hashes, candidate retrieval, actual-token verification, and span extension/alignment.
+Initial configurable experiments: five-word shingles, eight-word minimum exact span.
+Near matches: candidate retrieval plus token edit similarity and alignment.
+Jaccard(A,B) = |A intersection B| / |A union B|, separate from document coverage.
+Empty union => not assessable.
+All thresholds are OUR settings, selected on development data, not Turnitin constants.
+
+AI detection — learned:
+p_i = f_theta(x_i).
+Week-one baseline: word/character TF-IDF plus regularised logistic regression trained on provenance-checked labels.
+Candidate feature ranges: word 1–2, character 3–5; bounded vocabulary.
+Fit vocabulary/IDF on training data only. Train coefficients; do not invent AI weights.
+Use non-overlapping sentence-aligned passages, initially about 150–250 words.
+Short unsupported spans remain unscored rather than receiving fabricated predictions.
+Model scores are not automatically calibrated probabilities.
+
+Flagged coverage — deterministic:
+F = 100 * sum(w_i * I(p_i >= threshold)) / sum(w_i).
+Use non-overlapping scored spans, or explicitly resolve overlaps first.
+Denominator: eligible SCORED words. Display excluded/unscored coverage separately.
+No eligible scored text => not assessable.
+Choose threshold on validation data and freeze it before held-out testing.
+If evidence is insufficient, expose experimental scores without categorical flags.
+
+Training loss:
+Binary cross-entropy, with regularisation, is suitable for the baseline classifier.
+Use stable numerical implementation. It is not a disclosed Turnitin objective.
+Training a lightweight classifier is in scope. Training a neural language model from scratch is not.
+
+Preservation:
+Report added, removed, and changed numbers/dates/units, named entities, citations, URLs, quotations, negations, and qualifications.
+Entity extraction may itself be learned; version it or allow manual protected spans.
+Passing checks or high embedding similarity does not establish semantic equivalence.
+Require diff review and acceptance; keep original immutable.
+
+RECOMMENDED ARCHITECTURE
+
+Browser with Analyse, Rewrite, Evaluate workflows.
+FastAPI plus server-rendered templates, HTMX, minimal highlight/diff JavaScript.
+Modular extraction, detector, similarity, rewriting, preservation, and evaluation services within one backend.
+SQLite with migrations and short transactions; private filesystem outside web root.
+Persistent database-backed jobs; separate single CPU worker; leases, heartbeat, bounded retries, cancellation.
+Local classifier and optional local rewriting inference adapter.
+Search-provider adapter plus bounded source retrieval.
+No Redis, Kubernetes, separate SPA, or microservice deployment needed for week one.
+Later production path: PostgreSQL, object storage, dedicated queue, isolated inference, managed identity.
+
+OPEN-WEB SIMILARITY
+
+Search is candidate discovery, not proof of a match.
+Initial cap: eight queries per analysed version, up to 20 unique candidate URLs.
+Fetch accessible text within strict time/size limits; compare locally.
+Store URL, retrieval time, source hash, excerpt, and matched positions in both texts.
+Distinguish snippets, retrieved evidence, blocked sources, and failed retrievals.
+Display observed coverage against retrieved/supplied sources and search sampling limits.
+No matches found is not proof of no matches anywhere.
+Uploaded references and user-supplied URLs provide a fallback without search API fees.
+
+DOCUMENTS AND LOCATION MAPPING
+
+DOCX: paragraphs, lists, headings, ordinary tables; warn about unsupported text boxes, objects, and tracked changes.
+PDF: page/block/bounding-box locations; flag reading-order problems and partial extraction.
+TXT: UTF-8 first, paragraph/line offsets, explicit decoding errors.
+Scanned or mixed scanned/text pages: OCR required or explicit partial extraction, never silently complete.
+Empty extraction: error/not assessable.
+Tables may contribute to verified similarity; exclude from prose detection/automatic rewriting by default.
+PPTX later: slide/shape positions and separate speaker notes.
+XLSX later: sheet/cell mapping, formulas and cached values separately; never execute formulas/external links.
+Use stable block IDs and documented half-open Unicode character offsets. Preserve normalised-token-to-original-span maps.
+
+DATA AND API CONTRACTS
+
+Entities: User, Project, Document, immutable DocumentVersion, Extraction, Block, Passage, SourceSnapshot, SimilarityMatch, DatasetExample, SplitManifest, TrainingRun, ModelArtifact, ThresholdConfig, AnalysisRun, PassagePrediction, RevisionRun, PreservationCheck, ReviewDecision, optional ExternalReport, Experiment, Job, AuditEvent.
+
+Endpoints: upload document; fetch extraction; create/fetch analysis; create/accept revision; fetch/cancel job; export experiment; delete document. Optional report-import endpoint later. Training stays administrator-only/offline initially.
+
+Long operations: 202 + job ID. Use idempotency keys.
+States: queued -> running -> succeeded / partial / failed / cancelled.
+Structured errors: format/encryption, empty extraction, OCR required, unsupported language, limits, unavailable model, quota, retrieval failure, access denial, timeout, report/version mismatch.
+
+Reproducibility fields: file/text hashes, code revision, dependency lock hash, extractor/normalisation versions, dataset/split hashes, vocabulary/IDF, model parameters, seed, thresholds, prompt hash, model revision/quantisation, inference settings, hardware, corpus/source snapshots, timestamps.
+
+EVALUATION REQUIREMENTS
+
+Ground truth comes from documented creation provenance, not another detector or Turnitin.
+Human texts need credible provenance and permission; AI texts need generator, prompt, settings, and original output.
+Mixed and human-edited AI texts need separate labels/history.
+Split by parent source/author/prompt family before passage extraction.
+Keep revisions and format variants in one split. Deduplicate and remove collection artifacts.
+Do not train solely on the humanizer's own outputs and claim broad generalisation.
+
+The previous 200-document proposal is an engineering smoke dataset, NOT commercial validation.
+Larger, licence-checked training material and a separately held-out target-domain set are needed.
+With zero false positives among 20 independent human examples, the one-sided 95% upper bound is about 13.9%; among 300, about 1%. Population representativeness remains necessary.
+
+Metrics: precision=TP/(TP+FP); recall=TP/(TP+FN); FPR=FP/(FP+TN); FNR=FN/(FN+TP). Positive means AI.
+Undefined denominators remain undefined with counts. Report confusion matrices, uncertainty, abstentions, and subgroup/length/domain results. Group uncertainty by parent document.
+Never tune using held-out tests. Report failures and all attempted revisions, plus preservation-passing subset separately.
+
+Optional external experiments: exact file/report pairing; filters, repository settings, dates, suppressed/missing/failed states; unchanged-text controls; format/metadata controls kept separate from revision tests. Do not infer hidden Turnitin values or fill them with zero.
+
+FIRST-WEEK SCHEDULE — 40 HOURS, NO LABOUR COST
+
+Day 1, 6h: data provenance, hardware, local revision feasibility, source retrieval, scope gates.
+Day 2, 6h: extraction/maps, ownership, immutable versions, persistent jobs.
+Day 3, 6h: classifier training, validation, frozen threshold, model artifacts.
+Day 4, 6h: similarity matching, web discovery, source evidence, coverage.
+Day 5, 5h: separate humanizer, preservation checks, diff, acceptance.
+Day 6, 6h: held-out evaluation, failure handling, reproducibility exports. Turnitin import is optional and may be cut entirely.
+Day 7, 5h: security isolation, quotas, deletion, recovery, deployment gate.
+Dataset readiness and CPU feasibility are dependencies. If they fail, reduce scope and label research status instead of fabricating successful capabilities.
+
+COST AND OPERATIONS
+
+Exclude labour entirely. Local detector, local rewriting, and local storage require no provider service fees within existing capacity. Electricity is actual incremental consumption. No GPU/Turnitin purchase assumed.
+Tavily currently publishes 1,000 free credits/month, one credit per Basic Search, and $0.008 per paid credit. Recheck terms before use. Keep paid usage disabled; stop web discovery at quota. Eight queries/version gives about 125 versions within the search-only allowance.
+Remote hosting allowance previously suggested: EUR20–50/month, NOT a verified quote or capacity guarantee. Measure CPU/RAM, concurrency, latency, and uptime needs before selecting hosting.
+
+Require invited accounts, owner checks, HTTPS remotely, secure sessions/secrets, explicit consent for search excerpts, no document bodies in logs, default seven-day retention, cascading deletion, bounded retries/timeouts, tested backup restore, and safe URL fetching against SSRF/redirect/oversize abuse.
+Training-data consent is separate: deletion of source data does not remove its effect from existing weights; retain provenance and plan retraining on withdrawal.
+
+IMPLEMENTATION GATES
+
+1. Extraction accounts for supported content and maps every finding.
+2. Similarity evidence is traceable and overlap/empty-denominator cases pass.
+3. Detector inference is real, versioned, and evaluated without leakage.
+4. Revisions have visible diffs and explicit preservation review.
+5. Local evaluation reproduces; external observations retain exact evidence and missing states.
+6. User isolation, quotas, deletion, recovery, and deployment checks pass before live beta.
+7. Unsupported research claims never appear as implemented features or guarantees.
+
+PRIMARY RESEARCH POINTERS
+
+Vendor-authored GPTZero report, November 2026 revision:
+https://arxiv.org/html/2602.13042v2
+Turnitin technical whitepaper overview (2024 architecture; not current weights):
+https://www.turnitin.co.uk/whitepapers/turnitin-ai-writing-detection-model-architecture-and-testing-protocol
+Current Turnitin report interpretation:
+https://guides.turnitin.com/hc/en-us/articles/22774058814093-Using-the-AI-Writing-Report
+RAID independent benchmark, ACL 2024:
+https://aclanthology.org/2024.acl-long.674/
+M4 generalisation benchmark, EACL 2024:
+https://aclanthology.org/2024.eacl-long.83/
+Sadasivan et al., revised 2025, TMLR:
+https://arxiv.org/abs/2303.11156
+DAMAGE rewriting/detection research, 2025:
+https://aclanthology.org/2025.genaidetect-1.9/
+Independent 2026 study (testing snapshot must be checked):
+https://link.springer.com/article/10.1007/s40979-026-00226-w
+Its model-identification correction:
+https://link.springer.com/article/10.1007/s40979-026-00236-8
+Fingerprinting/winnowing:
+https://theory.stanford.edu/~aiken/publications/papers/sigmod03.pdf
+Search credit rules:
+https://docs.tavily.com/documentation/api-credits
+
+REQUESTED REVIEW OUTPUT
+
+Return:
+1. Critical flaws and proposed corrections, ordered by severity.
+2. Achievable week-one scope versus later research.
+3. Corrected architecture and algorithm contracts.
+4. Data/licensing requirements and evaluation design.
+5. Revised seven-day backlog with dependencies, acceptance criteria, and scope cuts.
+6. Actual cash-cost assumptions, excluding founder labour.
+7. Launch gates and unresolved decisions.
+
+Do not claim that coding assistance establishes detector accuracy or external bypass effectiveness. Do not implement. End by waiting for founder approval.
