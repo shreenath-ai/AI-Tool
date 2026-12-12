@@ -7,6 +7,37 @@ from sklearn.feature_extraction.text import TfidfVectorizer
 from .config import MODELS
 from .text import passages, sha
 
+def aggregate(spans, total, threshold=None):
+    """Only a separately validated passage threshold may enable coverage."""
+    if threshold is not None and not 0 <= threshold <= 1:
+        raise ValueError("Invalid passage threshold")
+    end = scored = skipped = flagged = 0
+    weighted = []
+    for span in spans:
+        count = span["words"]
+        if span["start"] < end or span["end"] <= span["start"] or count <= 0:
+            raise ValueError("Invalid or overlapping passage")
+        end = span["end"]
+        if not span["eligible"]:
+            skipped += count
+            continue
+        score = span["score"]
+        if not 0 <= score <= 1:
+            raise ValueError("Invalid passage score")
+        scored += count
+        weighted.append(count * score)
+        if threshold is not None and score >= threshold:
+            flagged += count
+    if scored + skipped > total:
+        raise ValueError("Word accounting mismatch")
+    return {"aggregation_version": "word-weighted-v1", "total_words": total,
+            "scored_words": scored, "short_prose_words": skipped,
+            "excluded_words": total - scored - skipped,
+            "mean_passage_score": math.fsum(weighted) / scored if scored else None,
+            "passage_threshold": threshold,
+            "flagged_coverage": 100 * flagged / scored if scored and threshold is not None else None}
+
+
 class Detector:
     def __init__(self, path=None):
         self.path = Path(path or MODELS / "detector")
@@ -30,6 +61,8 @@ class Detector:
     def score(self, texts):
         from scipy.sparse import hstack
         values = hstack([v.transform(texts) for v in self.vectors]).tocsr() @ self.coef + self.bias
+        if not np.isfinite(values).all():
+            raise ValueError("MODEL_INTEGRITY: Non-finite detector output.")
         return [float(1 / (1 + math.exp(-max(-700, min(700, float(x)))))) for x in values]
 
     def analyse(self, extraction):
@@ -59,7 +92,6 @@ class Detector:
             for p, value in zip(scored, values):
                 p["score"] = value
         return {"state": "assessed" if scored else "not_assessable", "passages": spans,
-                "scored_words": sum(p["words"] for p in scored), "total_words": extraction["word_count"],
-                "flagged_coverage": None, "categorical_flags_enabled": False,
+                **aggregate(spans, extraction["word_count"]), "categorical_flags_enabled": False,
                 "model": self.manifest, "label": "Experimental model score — unvalidated for real-world authorship",
                 "note": "Local research model. No authorship probability, Turnitin equivalence, or misconduct conclusion."}

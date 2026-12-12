@@ -111,3 +111,19 @@ def test_revision_review_and_idempotent_acceptance(owner, monkeypatch):
     assert response.status_code == 201
     assert response.json() == owner.post('/api/revisions/'+job+'/accept', json={'reviewed': True, 'acknowledge_changes': True}).json()
     assert db.extraction(info['version_id'])['text'] == TEXT.strip()
+
+def test_protected_phrase_cannot_be_overridden(owner, monkeypatch):
+    from writinglab import rewriter
+    from writinglab.preservation import check
+    info = add(owner)
+    owner.post('/api/versions/'+info['version_id']+'/confirm', json={'reviewed': True, 'english': True})
+    payload = dict(version_id=info['version_id'], start=0, end=len(TEXT.strip()))
+    assert owner.post('/api/revisions', json=dict(payload, protected=['missing'])).status_code == 422
+    monkeypatch.setattr(rewriter, 'rewrite', lambda text, protected: {
+        'original': text, 'revised': 'changed', 'preservation': check(text,'changed',protected)})
+    job = owner.post('/api/revisions', json=dict(payload, protected=['twenty four'])).json()['job_id']
+    with db.connection() as con:
+        con.execute("UPDATE jobs SET state='running' WHERE id=?", (job,))
+    run(job)
+    response = owner.post('/api/revisions/'+job+'/accept', json={'reviewed': True, 'acknowledge_changes': True})
+    assert response.status_code == 422 and 'PROTECTED_TEXT' in response.text

@@ -144,3 +144,29 @@ def test_tables_are_never_counted_as_detector_prose():
     result = detector.analyse(extraction)
     assert result['state'] == 'not_assessable'
     assert result['scored_words'] == 0
+
+def test_weighted_threshold_boundary_and_exclusions():
+    from writinglab.detector import aggregate
+    spans = [dict(start=0,end=100,words=80,eligible=True,score=.6),
+             dict(start=100,end=300,words=120,eligible=True,score=.1),
+             dict(start=310,end=340,words=10,eligible=False)]
+    assert aggregate(spans, 215)["flagged_coverage"] is None
+    r = aggregate(spans, 215, .6)
+    assert r["flagged_coverage"] == 40
+    assert r["mean_passage_score"] == pytest.approx(.3)
+    assert (r["excluded_words"],r["short_prose_words"]) == (5,10)
+    assert aggregate([],0,.6)["flagged_coverage"] is None
+    with pytest.raises(ValueError):
+        aggregate(spans+spans,430,.6)
+
+def test_jaccard_is_independent_of_exact_coverage():
+    r = compare("a b c d", [reference("a b c e")], n=2, minimum=4)
+    assert r["coverage"] == 0
+    assert r["sources"][0]["jaccard"] == .5
+    assert compare("a", [reference("b")])["sources"][0]["jaccard"] is None
+    assert compare(TEXT, [])["coverage"] is None
+
+def test_sensitive_changes():
+    changes = check("NASA WOULDn't pay -50kg. May May", "ESA paid 50kg.", ["May"])["changes"]
+    assert {"acronyms","contractions","signed_amounts"} <= {c["category"] for c in changes}
+    assert dict(category="protected_text", action="removed", value="May", count=2) in changes

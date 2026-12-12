@@ -319,6 +319,8 @@ def revise(body: Revision, request: Request):
         count = len(tokens(ex["text"][body.start:body.end]))
         if not 10 <= count <= 500:
             raise HTTPException(422, "Select 10–500 words.")
+        if any(not x.strip() or x not in ex["text"][body.start:body.end] for x in body.protected):
+            raise HTTPException(422, "Each protected phrase must appear exactly in your selection.")
         if any(len(x) > 500 for x in body.protected):
             raise HTTPException(422, "Protected item exceeds the limit.")
         job = db.new_job(con, account["id"], body.version_id, "rewrite", body.model_dump(exclude={"version_id"}), request.headers.get('idempotency-key'))
@@ -342,6 +344,8 @@ def accept(job_id: str, body: Acceptance, request: Request):
         result = json.loads(row["result"])
         if result.get("accepted_version"):
             return {"version_id": result["accepted_version"]}
+        if any(c["category"] == "protected_text" for c in result["preservation"]["changes"]):
+            raise HTTPException(422, "PROTECTED_TEXT: Candidate changed a protected phrase. Original retained.")
         if result["preservation"]["changes"] and not body.acknowledge_changes:
             raise HTTPException(422, "PRESERVATION_REVIEW: Acknowledge every listed change before accepting.")
         parent = owned_version(con, account["id"], row["version"], True)
