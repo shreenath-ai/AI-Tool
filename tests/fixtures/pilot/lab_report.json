@@ -1,0 +1,23 @@
+{
+  "scenario": "Undergraduate lab report",
+  "report": "Our lab group visited three sites along the valley in autumn and collected sample bottles at dawn. Water samples from the river showed higher nitrate levels after heavy rain than before it. We stored each bottle in ice, labelled it by site, and tested it the same afternoon using the standard strip method taught in class, then recorded every reading in a shared notebook.",
+  "shared_sentence": "Water samples from the river showed higher nitrate levels after heavy rain than before it.",
+  "sources": [
+    {
+      "id": "field-handbook",
+      "text": "Field handbook, chapter two. Water samples from the river showed higher nitrate levels after heavy rain than before it. Agencies therefore advise repeated monitoring."
+    },
+    {
+      "id": "catchment-study",
+      "text": "A catchment study reported the following. Water samples from the river showed higher nitrate levels after heavy rain than before it. The authors linked this to farm runoff."
+    }
+  ],
+  "expected": {
+    "report_words": 64,
+    "matched_words": 15,
+    "coverage_1dp": 23.4,
+    "source_count": 2
+  },
+  "short_sample": "This short paragraph describes how our group prepared the equipment before the practical session, checked the labels on every bottle, agreed who would record each reading, and then walked to the first site together while the weather was still dry.",
+  "short_sample_words": 40
+}

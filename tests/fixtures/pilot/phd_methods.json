@@ -1,0 +1,22 @@
+{
+  "scenario": "PhD methods section",
+  "text": "Participants in the treatment group received 0.25 mg daily while the control group received a placebo, following the earlier protocol [17].",
+  "protected": [
+    "0.25 mg",
+    "[17]"
+  ],
+  "blocked_edits": [
+    {
+      "find": "0.25 mg",
+      "replace": "2.5 mg"
+    },
+    {
+      "find": "[17]",
+      "replace": "[71]"
+    }
+  ],
+  "group_swap": {
+    "find": "the treatment group received 0.25 mg daily while the control group",
+    "replace": "the control group received 0.25 mg daily while the treatment group"
+  }
+}

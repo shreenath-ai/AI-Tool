@@ -14,3 +14,5 @@ jobs:
       - run: python -m pip install -r requirements.txt
       - run: python -m pytest -q
       - run: python -m compileall -q writinglab scripts
+      - run: python scripts/eval_preservation.py
+      - run: python scripts/eval_similarity.py

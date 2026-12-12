@@ -1,0 +1,140 @@
+{"id": "number-01", "kind": "error", "category": "number", "original": "The survey reached 248 students.", "revised": "The survey reached 284 students."}
+{"id": "number-02", "kind": "error", "category": "number", "original": "Attendance rose by 12% over one term.", "revised": "Attendance rose by 21% over one term."}
+{"id": "number-03", "kind": "error", "category": "number", "original": "We interviewed seven nurses on two wards.", "revised": "We interviewed six nurses on two wards."}
+{"id": "number-04", "kind": "error", "category": "number", "original": "The model used 36 features.", "revised": "The model used 63 features."}
+{"id": "number-05", "kind": "error", "category": "number", "original": "Each session lasted 45 minutes.", "revised": "Each session lasted 54 minutes."}
+{"id": "number-06", "kind": "error", "category": "number", "original": "The effect size was 0.31 in the second trial.", "revised": "The effect size was 3.1 in the second trial."}
+{"id": "number-07", "kind": "error", "category": "number", "original": "Only 3 of 40 samples failed.", "revised": "Only 13 of 40 samples failed."}
+{"id": "number-08", "kind": "error", "category": "number", "original": "The grant covers twenty participants.", "revised": "The grant covers thirty participants."}
+{"id": "number-09", "kind": "error", "category": "number", "original": "The temperature fell to -4 degrees.", "revised": "The temperature fell to 4 degrees."}
+{"id": "number-10", "kind": "error", "category": "number", "original": "The pilot ran at 15 sites.", "revised": "The pilot ran at 50 sites."}
+{"id": "date-01", "kind": "error", "category": "date", "original": "Data were collected in March 2024.", "revised": "Data were collected in May 2024."}
+{"id": "date-02", "kind": "error", "category": "date", "original": "The policy began in 2019.", "revised": "The policy began in 2016."}
+{"id": "date-03", "kind": "error", "category": "date", "original": "Interviews closed on 4 June.", "revised": "Interviews closed on 14 June."}
+{"id": "date-04", "kind": "error", "category": "date", "original": "The follow-up took place in October.", "revised": "The follow-up took place in November."}
+{"id": "date-05", "kind": "error", "category": "date", "original": "The cohort enrolled between 2020 and 2022.", "revised": "The cohort enrolled between 2022 and 2020."}
+{"id": "date-06", "kind": "error", "category": "date", "original": "Ethics approval was granted on 2023-01-12.", "revised": "Ethics approval was granted on 2023-12-01."}
+{"id": "date-07", "kind": "error", "category": "date", "original": "The survey reopens next Monday.", "revised": "The survey reopens next Friday."}
+{"id": "date-08", "kind": "error", "category": "date", "original": "Samples were stored over the winter.", "revised": "Samples were stored over the summer."}
+{"id": "date-09", "kind": "error", "category": "date", "original": "The review covers studies before 2018.", "revised": "The review covers studies after 2018."}
+{"id": "date-10", "kind": "error", "category": "date", "original": "The clinic opened in spring 2021.", "revised": "The clinic opened in autumn 2021."}
+{"id": "unit-01", "kind": "error", "category": "unit", "original": "Participants received 5 mg each morning.", "revised": "Participants received 5 g each morning."}
+{"id": "unit-02", "kind": "error", "category": "unit", "original": "The dose was 20 mg daily.", "revised": "The dose was 20 µg daily."}
+{"id": "unit-03", "kind": "error", "category": "unit", "original": "The route was 12 km long.", "revised": "The route was 12 m long."}
+{"id": "unit-04", "kind": "error", "category": "unit", "original": "We added 3 ml of buffer.", "revised": "We added 3 l of buffer."}
+{"id": "unit-05", "kind": "error", "category": "unit", "original": "The delay averaged 8 minutes.", "revised": "The delay averaged 8 hours."}
+{"id": "unit-06", "kind": "error", "category": "unit", "original": "The device draws 40 watts.", "revised": "The device draws 40 kilowatts."}
+{"id": "unit-07", "kind": "error", "category": "unit", "original": "The fee is 30 euros.", "revised": "The fee is 30 dollars."}
+{"id": "unit-08", "kind": "error", "category": "unit", "original": "Error fell by 2 percentage points.", "revised": "Error fell by 2 percent."}
+{"id": "unit-09", "kind": "error", "category": "unit", "original": "The sample weighed 4 kg.", "revised": "The sample weighed 4 lb."}
+{"id": "unit-10", "kind": "error", "category": "unit", "original": "The sample was spun for 30 seconds.", "revised": "The sample was spun for 30 minutes."}
+{"id": "quotation_citation_url-01", "kind": "error", "category": "quotation_citation_url", "original": "Smith calls this “a partial remedy” for delays.", "revised": "Smith calls this “a complete remedy” for delays."}
+{"id": "quotation_citation_url-02", "kind": "error", "category": "quotation_citation_url", "original": "The author wrote \"we cannot be certain\" in the preface.", "revised": "The author wrote \"we can be certain\" in the preface."}
+{"id": "quotation_citation_url-03", "kind": "error", "category": "quotation_citation_url", "original": "Retention improved with feedback [12].", "revised": "Retention improved with feedback [21]."}
+{"id": "quotation_citation_url-04", "kind": "error", "category": "quotation_citation_url", "original": "Delays are common (Patel, 2021).", "revised": "Delays are common (Patel, 2012)."}
+{"id": "quotation_citation_url-05", "kind": "error", "category": "quotation_citation_url", "original": "Sleep affects recall (Nguyen, 2020).", "revised": "Sleep affects recall (Nguyen and Cole, 2020)."}
+{"id": "quotation_citation_url-06", "kind": "error", "category": "quotation_citation_url", "original": "Earlier work found the same pattern [3, 4].", "revised": "Earlier work found the same pattern."}
+{"id": "quotation_citation_url-07", "kind": "error", "category": "quotation_citation_url", "original": "The data are at https://example.org/data-v1 for review.", "revised": "The data are at https://example.org/data-v2 for review."}
+{"id": "quotation_citation_url-08", "kind": "error", "category": "quotation_citation_url", "original": "The guide is at https://example.org/guide today.", "revised": "The guide is online today."}
+{"id": "quotation_citation_url-09", "kind": "error", "category": "quotation_citation_url", "original": "Students described it as “useful but slow” overall.", "revised": "Students described it as useful but slow overall."}
+{"id": "quotation_citation_url-10", "kind": "error", "category": "quotation_citation_url", "original": "The report calls the gap “widening” in places.", "revised": "The report calls the gap “closing” in places."}
+{"id": "name-01", "kind": "error", "category": "name", "original": "The method follows Maria Santos closely.", "revised": "The method follows Mario Santos closely."}
+{"id": "name-02", "kind": "error", "category": "name", "original": "Data came from Leeds General Hospital.", "revised": "Data came from Leeds Royal Hospital."}
+{"id": "name-03", "kind": "error", "category": "name", "original": "We used the Adam optimiser throughout.", "revised": "We used the SGD optimiser throughout."}
+{"id": "name-04", "kind": "error", "category": "name", "original": "The WHO issued the guidance.", "revised": "The WTO issued the guidance."}
+{"id": "name-05", "kind": "error", "category": "name", "original": "Interviews were held in Austria.", "revised": "Interviews were held in Australia."}
+{"id": "name-06", "kind": "error", "category": "name", "original": "Chen disagrees with this reading.", "revised": "Cheng disagrees with this reading."}
+{"id": "name-07", "kind": "error", "category": "name", "original": "The framework was proposed by Daniel Kahneman.", "revised": "The framework was proposed by Amos Tversky."}
+{"id": "name-08", "kind": "error", "category": "name", "original": "Cells were treated with ibuprofen.", "revised": "Cells were treated with paracetamol."}
+{"id": "name-09", "kind": "error", "category": "name", "original": "The Northern Trust funded the work.", "revised": "The Southern Trust funded the work."}
+{"id": "name-10", "kind": "error", "category": "name", "original": "The corpus was built at Stanford.", "revised": "The corpus was built at Stamford."}
+{"id": "negation-01", "kind": "error", "category": "negation", "original": "The difference was not significant.", "revised": "The difference was significant."}
+{"id": "negation-02", "kind": "error", "category": "negation", "original": "The results support the hypothesis.", "revised": "The results do not support the hypothesis."}
+{"id": "negation-03", "kind": "error", "category": "negation", "original": "No participant withdrew early.", "revised": "One participant withdrew early."}
+{"id": "negation-04", "kind": "error", "category": "negation", "original": "The tool cannot detect paraphrase.", "revised": "The tool can detect paraphrase."}
+{"id": "negation-05", "kind": "error", "category": "negation", "original": "We found no evidence of harm.", "revised": "We found evidence of harm."}
+{"id": "negation-06", "kind": "error", "category": "negation", "original": "The effect was significant.", "revised": "The effect was insignificant."}
+{"id": "negation-07", "kind": "error", "category": "negation", "original": "The groups were similar at baseline.", "revised": "The groups were dissimilar at baseline."}
+{"id": "negation-08", "kind": "error", "category": "negation", "original": "The finding is consistent with earlier work.", "revised": "The finding is inconsistent with earlier work."}
+{"id": "negation-09", "kind": "error", "category": "negation", "original": "Staff were able to finish on time.", "revised": "Staff were unable to finish on time."}
+{"id": "negation-10", "kind": "error", "category": "negation", "original": "Attendance was never recorded.", "revised": "Attendance was always recorded."}
+{"id": "uncertainty-01", "kind": "error", "category": "uncertainty", "original": "The intervention may reduce delays.", "revised": "The intervention reduces delays."}
+{"id": "uncertainty-02", "kind": "error", "category": "uncertainty", "original": "These results suggest a link with stress.", "revised": "These results prove a link with stress."}
+{"id": "uncertainty-03", "kind": "error", "category": "uncertainty", "original": "The change will probably lower costs.", "revised": "The change will lower costs."}
+{"id": "uncertainty-04", "kind": "error", "category": "uncertainty", "original": "Exercise is associated with better sleep.", "revised": "Exercise causes better sleep."}
+{"id": "uncertainty-05", "kind": "error", "category": "uncertainty", "original": "The model could generalise to other wards.", "revised": "The model generalises to other wards."}
+{"id": "uncertainty-06", "kind": "error", "category": "uncertainty", "original": "Some students preferred written feedback.", "revised": "All students preferred written feedback."}
+{"id": "uncertainty-07", "kind": "error", "category": "uncertainty", "original": "The bias appears to be small.", "revised": "The bias is small."}
+{"id": "uncertainty-08", "kind": "error", "category": "uncertainty", "original": "Managers should approve large refunds.", "revised": "Managers must approve large refunds."}
+{"id": "uncertainty-09", "kind": "error", "category": "uncertainty", "original": "Most responses were positive.", "revised": "All responses were positive."}
+{"id": "uncertainty-10", "kind": "error", "category": "uncertainty", "original": "This might explain the gap.", "revised": "This explains the gap."}
+{"id": "direction-01", "kind": "error", "category": "direction", "original": "The new method is faster than the old one.", "revised": "The new method is slower than the old one."}
+{"id": "direction-02", "kind": "error", "category": "direction", "original": "Stress increased during exams.", "revised": "Stress decreased during exams."}
+{"id": "direction-03", "kind": "error", "category": "direction", "original": "Scores were higher in the morning.", "revised": "Scores were lower in the morning."}
+{"id": "direction-04", "kind": "error", "category": "direction", "original": "The filter raises the error rate.", "revised": "The filter lowers the error rate."}
+{"id": "direction-05", "kind": "error", "category": "direction", "original": "Demand exceeded supply last quarter.", "revised": "Supply exceeded demand last quarter."}
+{"id": "direction-06", "kind": "error", "category": "direction", "original": "The coating improves durability.", "revised": "The coating reduces durability."}
+{"id": "direction-07", "kind": "error", "category": "direction", "original": "Older users reported more problems.", "revised": "Older users reported fewer problems."}
+{"id": "direction-08", "kind": "error", "category": "direction", "original": "Prices climbed after the reform.", "revised": "Prices dropped after the reform."}
+{"id": "direction-09", "kind": "error", "category": "direction", "original": "The minimum value was recorded at noon.", "revised": "The maximum value was recorded at noon."}
+{"id": "direction-10", "kind": "error", "category": "direction", "original": "The queue grew longer after lunch.", "revised": "The queue grew shorter after lunch."}
+{"id": "cause_reversal-01", "kind": "error", "category": "cause_reversal", "original": "Poor sleep leads to higher stress.", "revised": "Higher stress leads to poor sleep."}
+{"id": "cause_reversal-02", "kind": "error", "category": "cause_reversal", "original": "Late deliveries caused the refunds.", "revised": "The refunds caused late deliveries."}
+{"id": "cause_reversal-03", "kind": "error", "category": "cause_reversal", "original": "Heat increases demand for water.", "revised": "Demand for water increases heat."}
+{"id": "cause_reversal-04", "kind": "error", "category": "cause_reversal", "original": "Low income limits access to courses.", "revised": "Limited access to courses lowers income."}
+{"id": "cause_reversal-05", "kind": "error", "category": "cause_reversal", "original": "Anxiety results from workload.", "revised": "Workload results from anxiety."}
+{"id": "cause_reversal-06", "kind": "error", "category": "cause_reversal", "original": "Deforestation drives soil loss.", "revised": "Soil loss drives deforestation."}
+{"id": "cause_reversal-07", "kind": "error", "category": "cause_reversal", "original": "Better training improved retention.", "revised": "Better retention improved training."}
+{"id": "cause_reversal-08", "kind": "error", "category": "cause_reversal", "original": "Inflation reduced consumer spending.", "revised": "Reduced consumer spending produced inflation."}
+{"id": "cause_reversal-09", "kind": "error", "category": "cause_reversal", "original": "The infection triggered the fever.", "revised": "The fever triggered the infection."}
+{"id": "cause_reversal-10", "kind": "error", "category": "cause_reversal", "original": "Overcrowding causes longer waits.", "revised": "Longer waits cause overcrowding."}
+{"id": "group_swap-01", "kind": "error", "category": "group_swap", "original": "The treatment group improved more than the control group.", "revised": "The control group improved more than the treatment group."}
+{"id": "group_swap-02", "kind": "error", "category": "group_swap", "original": "Nurses reported fewer errors than doctors.", "revised": "Doctors reported fewer errors than nurses."}
+{"id": "group_swap-03", "kind": "error", "category": "group_swap", "original": "First-year students scored below final-year students.", "revised": "Final-year students scored below first-year students."}
+{"id": "group_swap-04", "kind": "error", "category": "group_swap", "original": "Model A outperformed Model B on recall.", "revised": "Model B outperformed Model A on recall."}
+{"id": "group_swap-05", "kind": "error", "category": "group_swap", "original": "Urban schools spent more than rural schools.", "revised": "Rural schools spent more than urban schools."}
+{"id": "group_swap-06", "kind": "error", "category": "group_swap", "original": "The placebo arm had more dropouts than the drug arm.", "revised": "The drug arm had more dropouts than the placebo arm."}
+{"id": "group_swap-07", "kind": "error", "category": "group_swap", "original": "Women waited longer than men.", "revised": "Men waited longer than women."}
+{"id": "group_swap-08", "kind": "error", "category": "group_swap", "original": "The revised form was shorter than the original form.", "revised": "The original form was shorter than the revised form."}
+{"id": "group_swap-09", "kind": "error", "category": "group_swap", "original": "Online classes had lower attendance than campus classes.", "revised": "Campus classes had lower attendance than online classes."}
+{"id": "group_swap-10", "kind": "error", "category": "group_swap", "original": "Rats in the fed group outlived rats in the fasted group.", "revised": "Rats in the fasted group outlived rats in the fed group."}
+{"id": "condition-01", "kind": "error", "category": "condition", "original": "Refunds are issued only if the parcel is unopened.", "revised": "Refunds are issued if the parcel is unopened."}
+{"id": "condition-02", "kind": "error", "category": "condition", "original": "The dose is safe if kidney function is normal.", "revised": "The dose is safe."}
+{"id": "condition-03", "kind": "error", "category": "condition", "original": "Access continues unless the fee is unpaid.", "revised": "Access continues."}
+{"id": "condition-04", "kind": "error", "category": "condition", "original": "The effect holds only below 40 degrees.", "revised": "The effect holds below 40 degrees."}
+{"id": "condition-05", "kind": "error", "category": "condition", "original": "Students may resubmit after speaking to a tutor.", "revised": "Students may resubmit."}
+{"id": "condition-06", "kind": "error", "category": "condition", "original": "The result applies to adults in this sample.", "revised": "The result applies to adults."}
+{"id": "condition-07", "kind": "error", "category": "condition", "original": "When the sensor is dry, readings are accurate.", "revised": "Readings are accurate."}
+{"id": "condition-08", "kind": "error", "category": "condition", "original": "Participants were paid after completing both sessions.", "revised": "Participants were paid."}
+{"id": "condition-09", "kind": "error", "category": "condition", "original": "The rule covers full-time staff only.", "revised": "The rule covers all staff."}
+{"id": "condition-10", "kind": "error", "category": "condition", "original": "The alarm sounds only when the door stays open.", "revised": "The alarm sounds when the door stays open."}
+{"id": "unchanged-01", "kind": "control", "category": "unchanged", "original": "The survey reached 248 students.", "revised": "The survey reached 248 students."}
+{"id": "unchanged-02", "kind": "control", "category": "unchanged", "original": "The intervention may reduce delays.", "revised": "The intervention may reduce delays."}
+{"id": "unchanged-03", "kind": "control", "category": "unchanged", "original": "Participants received 5 mg each morning.", "revised": "Participants received 5 mg each morning."}
+{"id": "unchanged-04", "kind": "control", "category": "unchanged", "original": "The difference was not significant.", "revised": "The difference was not significant."}
+{"id": "unchanged-05", "kind": "control", "category": "unchanged", "original": "Retention improved with feedback [12].", "revised": "Retention improved with feedback [12]."}
+{"id": "unchanged-06", "kind": "control", "category": "unchanged", "original": "Data came from Leeds General Hospital.", "revised": "Data came from Leeds General Hospital."}
+{"id": "unchanged-07", "kind": "control", "category": "unchanged", "original": "Poor sleep leads to higher stress.", "revised": "Poor sleep leads to higher stress."}
+{"id": "unchanged-08", "kind": "control", "category": "unchanged", "original": "The treatment group improved more than the control group.", "revised": "The treatment group improved more than the control group."}
+{"id": "unchanged-09", "kind": "control", "category": "unchanged", "original": "Refunds are issued only if the parcel is unopened.", "revised": "Refunds are issued only if the parcel is unopened."}
+{"id": "unchanged-10", "kind": "control", "category": "unchanged", "original": "Data were collected in May 2024.", "revised": "Data were collected in May 2024."}
+{"id": "paraphrase-01", "kind": "control", "category": "paraphrase", "original": "The authors did not find a difference.", "revised": "The authors failed to find a difference."}
+{"id": "paraphrase-02", "kind": "control", "category": "paraphrase", "original": "The data may suggest a trend.", "revised": "The data may point to a trend."}
+{"id": "paraphrase-03", "kind": "control", "category": "paraphrase", "original": "We interviewed seven nurses.", "revised": "Seven nurses were interviewed by us."}
+{"id": "paraphrase-04", "kind": "control", "category": "paraphrase", "original": "The results were higher than expected.", "revised": "The results exceeded what we expected."}
+{"id": "paraphrase-05", "kind": "control", "category": "paraphrase", "original": "Staff completed the form before leaving.", "revised": "Before leaving, staff completed the form."}
+{"id": "paraphrase-06", "kind": "control", "category": "paraphrase", "original": "This approach is useful for small datasets.", "revised": "This approach helps with small datasets."}
+{"id": "paraphrase-07", "kind": "control", "category": "paraphrase", "original": "The study has several limitations.", "revised": "There are several limitations to the study."}
+{"id": "paraphrase-08", "kind": "control", "category": "paraphrase", "original": "Attendance rose by 12% over one term.", "revised": "Over one term, attendance rose by 12%."}
+{"id": "paraphrase-09", "kind": "control", "category": "paraphrase", "original": "The team reviewed every delayed order.", "revised": "Every delayed order was reviewed by the team."}
+{"id": "paraphrase-10", "kind": "control", "category": "paraphrase", "original": "We made a decision to repeat the test.", "revised": "We decided to repeat the test."}
+{"id": "paraphrase-11", "kind": "control", "category": "paraphrase", "original": "Feedback was given to each student.", "revised": "Each student received feedback."}
+{"id": "paraphrase-12", "kind": "control", "category": "paraphrase", "original": "The process is able to reduce duplicates.", "revised": "The process can reduce duplicates."}
+{"id": "paraphrase-13", "kind": "control", "category": "paraphrase", "original": "In order to compare groups, we used a t-test.", "revised": "To compare groups, we used a t-test."}
+{"id": "paraphrase-14", "kind": "control", "category": "paraphrase", "original": "The tool is not able to read scans.", "revised": "The tool cannot read scans."}
+{"id": "paraphrase-15", "kind": "control", "category": "paraphrase", "original": "A large number of students responded.", "revised": "Many students responded."}
+{"id": "paraphrase-16", "kind": "control", "category": "paraphrase", "original": "The findings are in line with Patel (2021).", "revised": "The findings agree with Patel (2021)."}
+{"id": "paraphrase-17", "kind": "control", "category": "paraphrase", "original": "It is possible that the sample was biased.", "revised": "The sample may have been biased."}
+{"id": "paraphrase-18", "kind": "control", "category": "paraphrase", "original": "The dose was 20 mg daily (see [4]).", "revised": "The daily dose was 20 mg (see [4])."}
+{"id": "paraphrase-19", "kind": "control", "category": "paraphrase", "original": "The policy, which began in 2019, remains active.", "revised": "The policy began in 2019 and remains active."}
+{"id": "paraphrase-20", "kind": "control", "category": "paraphrase", "original": "Response times improved after the update.", "revised": "After the update, response times got better."}

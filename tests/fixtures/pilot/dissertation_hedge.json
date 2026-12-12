@@ -1,0 +1,9 @@
+{
+  "scenario": "Master's dissertation",
+  "original": "The intervention may reduce delays.",
+  "revised": "The intervention reduces delays.",
+  "lost_item": {
+    "category": "qualifiers",
+    "value": "may"
+  }
+}
