@@ -65,8 +65,37 @@ While it is open, go to http://127.0.0.1:8765 in your browser and create the own
 
 - **AI detector.** The current detector was trained on text whose rights are not cleared, so it stays on your PC. Until a detector trained on permitted text is copied to `/opt/writinglab/models/detector`, the site shows "Not trained yet" for that check.
 - **Web search** stays off until the provider terms are reviewed (`docs/PILOT-PRIVACY.md`). To turn it on later, add `TAVILY_API_KEY=...` to `/etc/writinglab/writinglab.env` and run `sudo systemctl restart writinglab-worker writinglab-web`.
-- **Off-server backups.** Daily backups stay on the same server, so they don't protect against losing it.
-- **Capacity.** The model handles one revision at a time. How many students one server can serve has not been measured.
+- **Capacity on the real server.** See the measurements below; they come from a 2-CPU test system, not the Oracle Arm server.
+
+## Backups and restore
+
+The worker makes a snapshot on the server every day and keeps two days. To keep a copy off the server, run this on your PC (for example once a day):
+
+```powershell
+.\deploy\windows\pull-backup.ps1 -Server ubuntu@<server-ip>
+```
+
+It copies the newest snapshot together with the list of deleted documents, and removes copies older than two days, matching the server. The copies contain student documents: keep them on an encrypted drive (BitLocker).
+
+To restore, for example on a new server: run `install.sh` first, copy the backup over, then:
+
+```bash
+sudo bash writinglab/deploy/linux/restore.sh writinglab-20261213-0600.tar.gz
+```
+
+Documents deleted before the copy was made stay deleted. Everyone must sign in again, and unused invitations are not restored.
+
+## Tested so far
+
+In a fresh Ubuntu 24.04 system (x86-64, limited to 2 CPUs), with a local certificate instead of Let's Encrypt:
+
+- Install, HTTPS, Secure and HttpOnly session cookie, upload and extraction inside the restricted services, and every line of `check.sh`.
+- Owner setup refused for outside visitors, even with a forged `X-Forwarded-For: 127.0.0.1`.
+- Humanizer revision of a 156-word passage: 11–13 seconds each. Jobs run one at a time, so an upload's extraction can wait behind a revision.
+- Peak memory: model 850 MB, worker 210 MB, web 105 MB, well inside 12 GB.
+- Recovery drill: snapshot, off-machine copy, wipe, restore. Kept documents came back; a document deleted after the snapshot stayed deleted.
+
+Not tested yet: the Oracle Arm server itself, Let's Encrypt with a real host name, and many students at once.
 
 ## Useful commands
 

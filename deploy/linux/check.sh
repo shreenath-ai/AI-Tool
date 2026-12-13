@@ -20,9 +20,13 @@ grep -qi "^content-security-policy: default-src 'self'" <<<"$headers" && pass "C
 code="$(status "http://$DOMAIN/")"
 [[ "$code" = 301 || "$code" = 308 ]] && pass "HTTP redirects to HTTPS ($code)" || fail "HTTP answered $code instead of redirecting"
 
-code="$(status -X POST -H "Origin: $URL" -H 'Content-Type: application/json' -H 'X-Forwarded-For: 127.0.0.1' \
+# Connect through the server's own network address, so Caddy sees a non-local visitor,
+# and forge a local address: owner setup must still be refused.
+ip="$(hostname -I | awk '{print $1}')"
+code="$(status --connect-to "$DOMAIN:443:$ip:443" -X POST -H "Origin: $URL" -H 'Content-Type: application/json' \
+  -H 'X-Forwarded-For: 127.0.0.1' -H 'X-Real-IP: 127.0.0.1' -H 'Forwarded: for=127.0.0.1' \
   -d '{"name":"remote-check","password":"'"$(head -c 18 /dev/urandom | base64)"'"}' "$URL/api/setup")"
-[ "$code" = 403 ] && pass "Owner setup refused from the internet, even with a forged address" || fail "Owner setup answered $code (expected 403)"
+[ "$code" = 403 ] && pass "Owner setup refused for outside visitors, even with a forged address" || fail "Owner setup answered $code (expected 403)"
 
 code="$(status -X POST -H 'Origin: https://evil.example' -H 'Content-Type: application/json' -d '{}' "$URL/api/login")"
 [ "$code" = 403 ] && pass "Cross-site requests refused" || fail "Cross-site login answered $code (expected 403)"
