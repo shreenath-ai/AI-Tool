@@ -69,7 +69,35 @@ function renderAnalysis(result){clear('analysis-result');$('analysis-result').hi
 }
 async function loadPassages(){clear('passage-select');state.passages=[];$('generate-revision').disabled=true;$('revision-content').hidden=true;$('revision-empty').hidden=false;const id=$('rewrite-document').value;if(!id){$('original-passage').textContent='Choose a confirmed document version.';return;}state.passages=await api('/api/versions/'+id+'/passages');for(const [i,p]of state.passages.entries())$('passage-select').append(new Option(`${p.location} · ${p.words} words · passage ${i+1}`,String(i)));choosePassage();}
 function choosePassage(){const p=state.passages[Number($('passage-select').value)];$('original-passage').textContent=p?.text||'No eligible prose passages.';$('generate-revision').disabled=!p||p.words<10||p.words>500;$('revision-content').hidden=true;$('revision-empty').hidden=false;}
-function renderRevision(result){$('revision-content').hidden=false;$('revision-empty').hidden=true;$('original-passage').textContent=result.original;$('revised-passage').textContent=result.revised;clear('revision-diff');for(const part of result.diff){if(part.operation==='equal')$('revision-diff').append(document.createTextNode(part.original));else{if(part.original)$('revision-diff').append(el('del',part.original));if(part.revised)$('revision-diff').append(el('ins',part.revised));}}clear('preservation-changes');for(const c of result.preservation.changes)$('preservation-changes').append(el('div',`${c.action.toUpperCase()} · ${c.category.replaceAll('_',' ')}: ${c.value} (${c.count})`,'change-item'));if(!result.preservation.changes.length)$('preservation-changes').append(el('p','No tracked item changes found. Review the meaning and attribution yourself.','small muted'));$('acknowledge-label').hidden=!result.preservation.changes.length;$('reviewed-revision').checked=false;$('acknowledge-changes').checked=false;const blocked=result.preservation.changes.some(c=>c.category==='protected_text');
+function renderPreservation(report) {
+  const list = $('preservation-changes');
+  clear('preservation-changes');
+  list.setAttribute('aria-live', 'polite');
+  if (!report.changes.length) {
+    list.append(el('p','No tracked changes found. Check facts, conditions and attribution before saving.','small muted'));
+    return;
+  }
+  const labels = {
+    possible_role_swap: 'Possible reversal', direction: 'Direction or polarity',
+    possible_name: 'Possible name change', date_order: 'Year order',
+    conditions: 'Condition or scope', qualifiers: 'Certainty or obligation'
+  };
+  for (const c of report.changes) {
+    const label = labels[c.category] || c.category.replaceAll('_',' ');
+    const row = el('div', undefined, 'change-item');
+    row.append(el('strong',label));
+    if (c.action === 'review') {
+      row.append(el('div', c.value), el('div', 'Original — '+c.original),
+                 el('div', 'Revision — '+c.revised));
+    } else {
+      row.append(el('div', c.action.toUpperCase()+' “'+c.value+'”'+(c.count>1?' × '+c.count:'')));
+    }
+    list.append(row);
+  }
+}
+
+function renderRevision(result){$('revision-content').hidden=false;$('revision-empty').hidden=true;$('original-passage').textContent=result.original;$('revised-passage').textContent=result.revised;clear('revision-diff');for(const part of result.diff){if(part.operation==='equal')$('revision-diff').append(document.createTextNode(part.original));else{if(part.original)$('revision-diff').append(el('del',part.original));if(part.revised)$('revision-diff').append(el('ins',part.revised));}}renderPreservation(result.preservation);
+ $('acknowledge-label').hidden=!result.preservation.changes.length;$('reviewed-revision').checked=false;$('acknowledge-changes').checked=false;const blocked=result.preservation.changes.some(c=>c.category==='protected_text');
  if(blocked) $('preservation-changes').append(el('p','Protected text changed. This candidate cannot be saved.','warning'));
  $('accept-revision').disabled=blocked||!!result.accepted_version;$('accept-revision').textContent=result.accepted_version?'Saved as a new version':'Save as a new version';}
 document.querySelectorAll('[data-tab]').forEach(n=>n.onclick=()=>setTab(n.dataset.tab));
