@@ -1,7 +1,4 @@
-"""The three pilot scenarios, asserting today's behaviour.
-
-Known gaps are strict xfails: once fixed they XPASS, which fails the run until the marker is removed.
-"""
+"""The three pilot scenarios, asserting today's behaviour."""
 import json
 from pathlib import Path
 
@@ -61,7 +58,6 @@ def test_dissertation_lost_hedge_is_listed():
     assert result["needs_review"] and not result["automatic_acceptance_allowed"]
 
 
-@pytest.mark.xfail(strict=True, reason="The case-insensitive months pattern reports the hedge 'may' as a removed month")
 def test_dissertation_hedge_is_not_reported_as_a_month():
     case = scenario("dissertation_hedge")
     assert not [c for c in check(case["original"], case["revised"])["changes"] if c["category"] == "months"]
@@ -108,7 +104,6 @@ def test_dissertation_saves_only_after_review(owner, monkeypatch):
     assert owner.post(url, json={"reviewed": True, "acknowledge_changes": True}).status_code == 201
 
 
-@pytest.mark.xfail(strict=True, reason="Regex item counts cannot see that two groups swapped roles")
 def test_phd_group_swap_is_flagged():
     swap = PHD["group_swap"]
     revised = PHD["text"].replace(swap["find"], swap["replace"])
@@ -116,7 +111,6 @@ def test_phd_group_swap_is_flagged():
     assert check(PHD["text"], revised, PHD["protected"])["changes"]
 
 
-@pytest.mark.xfail(strict=True, reason="Regex item counts cannot see reversed cause and effect")
 def test_reversed_cause_is_flagged():
     row = next(r for r in jsonl("preservation_seeded.jsonl") if r["id"] == "cause_reversal-01")
     assert check(row["original"], row["revised"])["changes"]
@@ -133,3 +127,13 @@ def test_fixtures_are_well_formed():
     edits = jsonl("similarity_edits.jsonl")
     assert {r["quoted"] for r in edits} == {True, False}
     assert {0, 12, 11} <= {r["edit_every"] for r in edits}
+
+
+def test_merged_reversal_requires_acknowledgement(owner, monkeypatch):
+    original = "Rain causes flooding. The researchers published the observations last week."
+    revised = "Flooding causes rain, and the researchers published the observations last week."
+    job = candidate(owner, monkeypatch, original, revised, [])
+    url = f"/api/revisions/{job}/accept"
+    response = owner.post(url, json={"reviewed": True})
+    assert response.status_code == 422 and "PRESERVATION_REVIEW" in response.text
+    assert owner.post(url, json={"reviewed": True, "acknowledge_changes": True}).status_code == 201
