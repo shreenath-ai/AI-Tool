@@ -55,9 +55,20 @@ def test_word_forms_are_folded():
     assert compare(replace_every(edited, 9), ref(SOURCE))["match_coverage"] > 90
 
 
-def test_every_third_word_changed_is_not_found():
-    # Documented limit: runs of two identical words give no seeds.
-    assert compare(replace_every(SOURCE, 3), ref(SOURCE))["match_coverage"] == 0
+def test_every_third_word_changed_is_found():
+    assert compare(replace_every(SOURCE, 3), ref(SOURCE))["match_coverage"] > 90
+
+
+def test_every_second_word_changed_is_not_found():
+    # Documented limit: half the words changed is below the 60% identity rule.
+    assert compare(replace_every(SOURCE, 2), ref(SOURCE))["match_coverage"] == 0
+
+
+def test_neighbouring_word_swaps_are_found():
+    words = SOURCE.split()
+    for i in range(0, len(words) - 1, 4):
+        words[i], words[i + 1] = words[i + 1], words[i]
+    assert compare(" ".join(words), ref(SOURCE))["match_coverage"] > 80
 
 
 def test_shuffled_words_are_not_a_match():
