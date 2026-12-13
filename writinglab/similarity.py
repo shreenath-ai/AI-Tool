@@ -9,9 +9,9 @@ from collections import defaultdict
 from difflib import SequenceMatcher
 from .text import tokens, sha, TOKENIZER_VERSION, NORMALIZER_VERSION
 
-NEAR_VERSION = "near-match-v1"
+NEAR_VERSION = "near-match-v2"
 QUOTE_VERSION = "quote-citation-v1"
-SEED = 3            # words in a seed sequence
+SEED = 2            # words in a seed sequence (each seed needs a content word)
 GAP = 4             # unmatched words allowed between seeds
 INDEL = 3           # words inserted or deleted between seeds
 DENSITY = 0.6       # identical words / words in the passage
@@ -132,8 +132,8 @@ def near_matches(document, source, minimum):
 
     A passage needs at least `minimum` identical words, as an exact run does, so short stock phrases and shared
     title terms do not count. Returns (start, end, source_start, source_end, identical_words) in word positions.
-    Word swaps every few
-    words, small insertions and deletions are found; reordered clauses and synonym-heavy paraphrase are not.
+    Changing up to every third word, swapping neighbouring words every few words, and small insertions and
+    deletions are found; changing every second word, reordered clauses and synonym-heavy paraphrase are not.
     """
     index = defaultdict(list)
     for j in range(len(source) - SEED + 1):
