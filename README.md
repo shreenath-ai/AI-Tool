@@ -108,6 +108,19 @@ While the worker runs, expired documents are purged hourly after seven days from
 
 Daily backups occur while the worker remains running; snapshots have a two-day pruning window applied at backup time. Backups are local only, unencrypted, and are not protection against disk failure. Restore is operator-only: stop all project services first, then use `maintenance restore --snapshot <complete snapshot directory>`. It invalidates sessions, reapplies the current deletion ledger, and marks interrupted jobs failed. Never delete the current deletion ledger when restoring.
 
+## Parsing and fetching isolation
+
+Uploaded files are parsed, and web sources are downloaded and read, in a separate short-lived process (`writinglab/isolation.py`). That process receives only its input. It has no database, data directory, inherited environment variables (so no search key) or child processes, and its working directory is empty. Before reading any input it limits itself:
+
+| Work | Memory | CPU time | Wall clock | Network |
+|---|---|---|---|---|
+| File parsing | 768 MB | 35 s | 40 s | blocked |
+| Fetching one source | 256 MB | 20 s | 25 s | allowed |
+
+Limits use rlimits on Linux and a job object on Windows. All source fetches in one analysis share a 150-second budget. A PDF page with more than 4 MB of drawing commands is rejected, and PDF extraction stops once it passes the word limit. Tests cover each limit; the full test suite passes on Windows and on Linux (WSL Ubuntu, Python 3.14).
+
+This is not a kernel sandbox: a flaw in Python or a parser library could still reach whatever the operating-system account can reach. On the hosted server, run the app under its own low-privilege account.
+
 ## Deployment is not complete
 
-Before a private remote beta: obtain a host, measure model capacity under load, enforce parser memory limits, provision HTTPS and secure cookies, configure allowed hosts, isolate the fetcher/parser, review processor terms and privacy notices, test off-host recovery, validate the detector on cleared data, and complete independent revision quality review. No cash hosting or provider commitment has been made. Founder labour is excluded from all cash estimates.
+Before a private remote beta: obtain a host, measure model capacity under load, provision HTTPS and secure cookies, configure allowed hosts, run the service under its own low-privilege account, review processor terms and privacy notices, test off-host recovery, validate the detector on cleared data, and complete independent revision quality review. No cash hosting or provider commitment has been made. Founder labour is excluded from all cash estimates.

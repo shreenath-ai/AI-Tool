@@ -9,6 +9,7 @@ class ContentError(ValueError):
     pass
 
 NS = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
+PAGE_CONTENT_LIMIT = 4 * 1024 * 1024  # decoded bytes of drawing commands on one PDF page
 
 def extract(data: bytes, filename: str):
     if len(data) > MAX_BYTES:
@@ -69,10 +70,20 @@ def extract(data: bytes, filename: str):
                 raise ContentError("ENCRYPTED_FILE: Password-protected PDFs are unsupported.")
             if len(reader.pages) > 100:
                 raise ContentError("PAGE_LIMIT: Maximum PDF length is 100 pages.")
+            total = 0
             for i, page in enumerate(reader.pages):
+                # Text extraction time grows with a page's drawing commands; a small file can inflate
+                # into megabytes of them. Real text pages are far below this.
+                contents = page.get_contents()
+                if contents is not None and len(contents.get_data()) > PAGE_CONTENT_LIMIT:
+                    raise ContentError(f"PAGE_TOO_COMPLEX: Page {i + 1} has more drawing data than this beta can read.")
                 text = page.extract_text() or ""
-                if not tokens(text):
+                words = len(tokens(text))
+                if not words:
                     warnings.append(f"Page {i + 1} has no extractable text; OCR may be needed.")
+                total += words
+                if total > MAX_WORDS:
+                    raise ContentError(f"WORD_LIMIT: More than {MAX_WORDS} words extracted; maximum is {MAX_WORDS}.")
                 parts.append((f"page {i + 1}", text, "prose"))
             warnings.append("PDF reading order and table structure need visual confirmation. Locations use pages and text offsets.")
             warnings.append("PDF tables are not automatically classified; table-heavy PDFs are unsuitable for prose detection/revision in this build.")

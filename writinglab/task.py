@@ -5,6 +5,8 @@ import time
 from . import db
 from .text import sha
 
+FETCH_BUDGET = 150  # seconds for all source fetches; the worker kills analysis jobs at 240 s.
+
 def run(job_id):
     with db.connection() as con:
         row = con.execute("SELECT * FROM jobs WHERE id=? AND state='running' AND cancel=0", (job_id,)).fetchone()
@@ -16,8 +18,9 @@ def run(job_id):
     partial = False
     try:
         if job["kind"] == "extract":
-            from .extract import extract
+            from .isolation import extract
             data = (db.version_path(job["version"]) / "source").read_bytes()
+            # Parse in a separate limited process that cannot reach the database or other files.
             result = extract(data, version["filename"])
         elif job["kind"] == "rewrite":
             from .rewriter import rewrite
@@ -35,7 +38,8 @@ def run(job_id):
                     partial = True
             if cfg["similarity"]:
                 from .similarity import compare
-                from .sources import fetch, search, SourceError
+                from .sources import search, SourceError
+                from .isolation import fetch
                 references = []
                 for ref in cfg["reference_ids"]:
                     with db.connection() as con:
@@ -53,10 +57,16 @@ def run(job_id):
                     except SourceError as exc:
                         result["errors"].append(str(exc))
                 attempted = list(dict.fromkeys(urls))[:20]
-                for url in attempted:
+                started = time.monotonic()
+                for index, url in enumerate(attempted):
+                    if time.monotonic() - started > FETCH_BUDGET:
+                        result["errors"].append(f"SOURCE_BUDGET: {len(attempted) - index} sources were not fetched within the time limit.")
+                        attempted = attempted[:index]
+                        break
                     try:
+                        # Fetched pages are downloaded and parsed in a separate limited process.
                         references.append(fetch(url))
-                    except SourceError as exc:
+                    except ValueError as exc:
                         result["errors"].append(str(exc))
                 result["similarity"] = compare(ex["text"], references)
                 result["similarity"]["discovery"] = {"queries_attempted": len(cfg["search_queries"]), "urls_attempted": len(attempted),
