@@ -89,7 +89,7 @@ def check(original, revised, protected=None):
         for value, count in added.items():
             changes.append({"category": kind, "action": "added", "value": value, "count": count})
     for warning in review_changes(pairs, residual):
-        if warning["category"] == "possible_name" and any(
+        if warning["category"] in ("possible_name", "possible_label") and any(
                 list(items(k, PATTERNS[k], warning["original"]))
                 != list(items(k, PATTERNS[k], warning["revised"]))
                 for k in ("months", "calendar")):

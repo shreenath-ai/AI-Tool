@@ -29,6 +29,19 @@ RELATION = re.compile(
     r"drives?|drove|limits?|lower(?:ed|s)?|increas(?:e|es|ed)|reduc(?:e|es|ed)|"
     r"improv(?:e|es|ed)|worsen(?:s|ed)?|produc(?:e|es|ed)|affect(?:s|ed)?|predict(?:s|ed)?)\b", re.I)
 IGNORE = set("the an of by in to for during on was is were are and with while than at from".split())
+# Words capitalised only because they open a sentence. Swapping one for another
+# ("However" -> "Moreover", "This" -> "Our") is wording, not a changed name.
+SENTENCE_OPENERS = set("""
+a an the this that these those our their its his her my your we they it there here
+however moreover furthermore additionally also thus therefore hence consequently
+nevertheless nonetheless meanwhile overall finally first firstly second secondly third
+lastly next then similarly likewise instead still yet besides indeed notably
+importantly specifically generally typically in on at for as while although though
+because since when after before during despite unlike like such many most some
+several each every both all one
+""".split())
+# A single capital letter usually names a group, arm or condition.
+LABEL = re.compile(r"[A-Z]")
 LABELS = {
     "comparison": "Check which group ranks higher or lower.",
     "assignment": "Check which group received or reported each outcome.",
@@ -70,7 +83,13 @@ def sentence_changes(before, after):
         if (x and y and x.group().istitle() and y.group().istitle()
                 and before[:x.start()] == after[:y.start()]
                 and before[x.end():] == after[y.end():]):
-            yield risk("possible_name", "Check the changed name or term.", before, after)
+            opening = not before[:x.start()].strip() or before[:x.start()].rstrip()[-1] in ".!?:;\"“("
+            if opening and old in SENTENCE_OPENERS and new in SENTENCE_OPENERS:
+                pass
+            elif LABEL.fullmatch(x.group()) and LABEL.fullmatch(y.group()):
+                yield risk("possible_label", "Check which group or condition is meant.", before, after)
+            else:
+                yield risk("possible_name", "Check the changed name or term.", before, after)
     for pos, neg in OPPOSITES:
         for old, new in ((pos, neg), (neg, pos)):
             if removed & old and added & new:
