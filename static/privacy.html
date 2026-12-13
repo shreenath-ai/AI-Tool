@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Privacy and your documents | Writing Lab</title>
+  <link rel="stylesheet" href="/static/app.css">
+</head>
+<body class="privacy-page">
+  <header><a class="brand" href="/"><span class="brand-mark">w.</span> Writing Lab</a>
+    <a href="/">Open workspace</a></header>
+  <main>
+    <div class="eyebrow">LOCAL RESEARCH BUILD &nbsp; / &nbsp; 13 DECEMBER 2026</div>
+    <h1>Privacy and your documents</h1>
+    <p class="privacy-intro">This draft describes the local build. Use sample text while the pilot is under review. Keep confidential research, participant details and private links out of the app.</p>
+    <section>
+      <h2>Before you upload</h2>
+      <p>Use your own writing and references you have permission to share. Check your course rules about AI assistance. Writing Lab does not use uploads to train its models.</p>
+      <p>The computer running Writing Lab stores the file, its name and title, the extracted text and version history. Analysis records can include excerpts, sources, search queries, protected phrases and proposed edits, even ones you never accept. Saving an edit creates a new version.</p>
+      <p>Your account limits access in the app. People with access to the computer or its backups may be able to read stored material.</p>
+    </section>
+    <section>
+      <h2>What leaves this computer?</h2>
+      <dl>
+        <dt>Local checks</dt><dd>The detector, Humanizer and comparisons with uploaded references run on the computer hosting the app. Writing Lab has no Turnitin connection.</dd>
+        <dt>Public links</dt><dd>When you supply a URL for a similarity check, the app requests that page. Sites can see the requested address and the host’s network address. Do not paste links containing credentials or access tokens.</dd>
+        <dt>Optional web search</dt><dd>If configured, Tavily receives the excerpts you approve for that analysis. Review every line. Names and private details are not automatically removed. The app also requests pages returned by search. Tavily may share queries with other search providers. Its <a href="https://www.tavily.com/privacy" rel="noreferrer">privacy policy</a> explains how it uses and retains data. You can leave search off and compare uploaded references instead.</dd>
+      </dl>
+    </section>
+    <section>
+      <h2>How long do files stay?</h2>
+      <p>Documents and all their versions are scheduled for deletion seven days after the original upload. Editing does not restart the clock. Cleanup runs hourly while the worker is running and can be delayed when it is offline.</p>
+      <p>To remove a document earlier, open <strong>Analyse writing</strong>, select the document and choose <strong>Delete</strong>. This removes its versions and associated jobs from active storage. If you used it as a reference, excerpts may remain in other reports. Delete those documents too if needed.</p>
+      <p>Local backups are unencrypted. Snapshots older than two days are removed at the next successful backup. The app keeps deletion IDs and times to prevent recovery of deleted documents. Deletion cannot recall downloaded exports or requests already sent to outside services.</p>
+    </section>
+    <section>
+      <h2>Account and access</h2>
+      <p>Writing Lab stores your account name, password hash, role and activity records to manage access. A session cookie lasts up to eight hours. To limit repeated sign-in attempts, the app records each attempt with a hash of the network address. The hash can still identify the address. Attempts older than 15 minutes are removed at the next sign-in attempt, and a successful sign-in removes that address’s attempts. Sign out on shared devices.</p>
+      <p>Account records have no automatic expiry. Ask the person running this local copy about access, corrections or account removal. You can download your text from the preview and job results from <strong>Activity &amp; exports</strong>.</p>
+    </section>
+    <aside class="warning">Draft for review. The pilot operator, contact details, hosting location and final data-handling terms must be confirmed before external invitations.</aside>
+  </main>
+</body>
+</html>
