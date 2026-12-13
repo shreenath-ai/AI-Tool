@@ -9,19 +9,25 @@ async function api(path, options={}){
  if(options.body && !(options.body instanceof FormData)){headers['Content-Type']='application/json';options.body=JSON.stringify(options.body);}
  if(options.method && options.method!=='GET' && state.me?.csrf)headers['X-CSRF-Token']=state.me.csrf;
  const response=await fetch(path,{...options,headers});
+ if(response.status===401 && state.me?.authenticated){
+   $('workspace').hidden=true;
+   document.querySelectorAll('dialog[open]').forEach(dialog=>dialog.close());
+   location.reload();
+   throw new Error('Your session expired. Please sign in again.');
+ }
  const body=await response.json();
  if(!response.ok){let detail=body.detail; if(Array.isArray(detail))detail=detail.map(x=>`${x.loc?.slice(-1)}: ${x.msg}`).join('; ');throw new Error(detail||`Request failed (${response.status})`);}
  return body;
 }
 function wrap(fn){return async event=>{try{await fn(event);}catch(error){notify(error.message);}};}
-function setTab(tab){state.tab=tab;for(const name of ['analyse','rewrite','activity'])$(name+'-tab').hidden=name!==tab;document.querySelectorAll('[data-tab]').forEach(n=>n.classList.toggle('active',n.dataset.tab===tab));const titles={analyse:['Analyse writing','A clearer view of your writing.','Explore patterns, follow sources, and keep the evidence in view.'],rewrite:['Humanizer','Make room for a clearer voice.','Improve expression with the meaning and evidence in view.'],activity:['Activity & exports','Every result has a history.','Review processing states, model versions, and downloadable evidence.']};$('page-crumb').textContent=titles[tab][0];$('page-title').textContent=titles[tab][1];$('page-description').textContent=titles[tab][2];}
+function setTab(tab){state.tab=tab;for(const name of ['analyse','rewrite','activity'])$(name+'-tab').hidden=name!==tab;document.querySelectorAll('[data-tab]').forEach(n=>n.classList.toggle('active',n.dataset.tab===tab));const titles={analyse:['Analyse writing','Review your draft','Check the extracted text, then choose which analyses to run.'],rewrite:['Humanizer','Revise a passage','Compare the suggestion with your draft before saving a new version.'],activity:['Activity & exports','Activity and exports','Review processing states, model versions, and downloadable evidence.']};$('page-crumb').textContent=titles[tab][0];$('page-title').textContent=titles[tab][1];$('page-description').textContent=titles[tab][2];}
 async function boot(){
  state.me=await api('/api/me');$('auth').hidden=state.me.authenticated;$('workspace').hidden=!state.me.authenticated;
  if(!state.me.authenticated){$('auth-title').textContent=state.me.setup_required?'Make this lab yours.':'Welcome back.';$('auth-description').textContent=state.me.setup_required?'Create the owner account on this computer.':'Sign in to pick up where you left off.';$('login-button').textContent=state.me.setup_required?'Create private workspace':'Open workspace';$('register-toggle').hidden=state.me.setup_required;return;}
  $('account-label').textContent=state.me.name;$('avatar').textContent=state.me.name[0].toUpperCase();$('create-invite').hidden=!state.me.admin;
- renderModels(); await refreshDocuments();await refreshJobs();
+ renderModels(); updateChecks(); await refreshDocuments();await refreshJobs();
 }
-function renderModels(){clear('model-details');const d=state.me.detector;const r=state.me.rewriter;let p=el('p');p.append(el('strong','AI detector: '),el('span',d?`${d.id} · ${d.version} · local research only. No categorical flags. ${d.limitations.join(' ')}`:'Not trained yet. No invented scores are shown.'));$('model-details').append(p);p=el('p');p.append(el('strong','Rewriting model: '),el('span',r?`${r.repository} · ${r.file}. Download status is not a quality guarantee.`:'Not configured. Start local inference after setup.'));$('model-details').append(p);$('model-details').append(el('p',state.me.web_search_configured?'Web discovery: configured; outgoing excerpts require approval.':'Web discovery: no search key configured. Uploaded references and public source URLs remain available.'));$('model-details').append(el('p','Exact similarity: all extracted words eligible; minimum 12-word verified match. Tables are excluded from prose detection and rewriting.'));
+function renderModels(){clear('model-details');const d=state.me.detector;const r=state.me.rewriter;let p=el('p');p.append(el('strong','AI detector: '),el('span',d?`${d.id} · ${d.version} · local research only. No categorical flags. ${d.limitations.join(' ')}`:'Not trained yet. No invented scores are shown.'));$('model-details').append(p);p=el('p');p.append(el('strong','Rewriting model: '),el('span',r?`${r.repository} · ${r.file}. Download status is not a quality guarantee.`:'Not configured. Start local inference after setup.'));$('model-details').append(p);$('model-details').append(el('p',state.me.web_search_configured?'Web discovery: configured; outgoing excerpts require approval.':'Web discovery: no search key configured. Uploaded references and public source URLs remain available.'));$('model-details').append(el('p','Similarity checks exact and close matches. Recognised cited quotations and reference lists are reported separately. DOCX table cells are excluded from prose tools.'));
 }
 async function refreshDocuments(){
  state.docs=await api('/api/documents');clear('document-list');$('document-count').textContent=state.docs.length;
@@ -34,29 +40,89 @@ async function refreshDocuments(){
  if(Array.from($('rewrite-document').options).some(o=>o.value===previousRewrite))$('rewrite-document').value=previousRewrite;
  if(!state.version && state.docs.length)await selectVersion(state.docs[0].versions[0].id);
 }
+let previewRequest = 0;
+let versionRequest = 0;
+let sending = false;
+function discardSearch() {
+  previewRequest++;
+  $('search-queries').value='';
+  $('search-consent').checked=false;
+  $('search-box').hidden=true;
+  $('search-preview').setAttribute('aria-expanded','false');
+}
+function updateChecks() {
+  const sources=$('similarity-check').checked;
+  const ready=!!state.detail?.reviewed && !!state.detail.extraction;
+  $('source-settings').hidden=!sources;
+  $('search-preview').disabled=!ready || !sources || !state.me.web_search_configured;
+  $('search-status').textContent=!state.me.web_search_configured
+    ? 'Web search is off. You can compare uploaded references or public URLs.'
+    : ready ? 'Optional. Nothing goes to Tavily without your approval.'
+            : 'Confirm the document to preview excerpts.';
+  const selected=sources || $('detector-check').checked;
+  $('run-analysis').disabled=sending || !ready || !selected;
+  $('analysis-help').textContent=!ready ? 'Choose a document and confirm its text.'
+    : !selected ? 'Choose at least one check.'
+    : sources ? 'Add a source for a similarity result.' : 'Only the experimental detector will run.';
+}
+function resetSources() {
+  discardSearch();
+  $('source-urls').value='';
+  $('reference-select').selectedIndex=-1;
+}
 async function selectVersion(version){
- state.version=version;state.result=null;$('analysis-result').hidden=true;$('search-box').hidden=true;$('search-consent').checked=false;state.detail=await api('/api/versions/'+version);renderDocument();await refreshDocuments();
+ const request=++versionRequest;
+ resetSources();
+ clear('document-preview');
+ clear('document-meta');
+ clear('extraction-warnings');
+ $('confirm-box').hidden=true;
+ $('text-export').hidden=true;
+ $('document-title').textContent='Loading document…';
+ state.detail=null;
+ updateChecks();
+ state.version=version;state.result=null;$('analysis-result').hidden=true;
+ let detail;
+ try{detail=await api('/api/versions/'+version);}
+ catch(error){
+   if(request!==versionRequest)return false;
+   $('document-title').textContent='Document unavailable';
+   throw error;
+ }
+ if(request!==versionRequest)return false;
+ state.detail=detail;
+ renderDocument();await refreshDocuments();
+ if(request!==versionRequest)return false;
  if(state.detail.reviewed){$('rewrite-document').value=version;await loadPassages();}
+ return request===versionRequest;
 }
 function markedText(text,spans,base=0){const frag=document.createDocumentFragment();let pos=0;for(const s of spans){const start=Math.max(0,s.start-base),end=Math.min(Array.from(text).length,s.end-base);if(end<=start || start<pos)continue;const chars=Array.from(text);frag.append(document.createTextNode(chars.slice(pos,start).join('')));const mark=el('mark',chars.slice(start,end).join(''),s.kind?'match-'+s.kind:undefined);if(s.kind)mark.title=MATCH_LABELS[s.kind]||'';frag.append(mark);pos=end;}frag.append(document.createTextNode(Array.from(text).slice(pos).join('')));return frag;}
 function renderDocument(){
- const d=state.detail;const ex=d?.extraction;clear('document-preview');clear('document-meta');clear('extraction-warnings');$('document-preview').classList.remove('empty');$('document-title').textContent=d?.title||'Choose a document';$('confirm-box').hidden=!ex||!!d.reviewed;$('confirm-check').checked=false;$('run-analysis').disabled=!ex||!d.reviewed;$('text-export').hidden=!ex;$('text-export').href='/api/versions/'+state.version+'/export';
- const control=el('button','Delete','text-button');control.onclick=wrap(async()=>{if(!confirm('Delete this document, all versions, and associated results?'))return;await api('/api/documents/'+d.document,{method:'DELETE'});state.version=null;state.detail=null;state.result=null;$('analysis-result').hidden=true;await refreshDocuments();if(!state.docs.length){clear('document-preview');$('document-preview').append(el('p','Add a document to begin.'));$('document-title').textContent='Start with your words.';$('run-analysis').disabled=true;$('confirm-box').hidden=true;$('text-export').hidden=true;}await refreshJobs();notify('Document and derived results deleted.');});
+ const d=state.detail;const ex=d?.extraction;clear('document-preview');clear('document-meta');clear('extraction-warnings');$('document-preview').classList.remove('empty');$('document-title').textContent=d?.title||'Choose a document';$('confirm-box').hidden=!ex||!!d.reviewed;$('confirm-check').checked=false;updateChecks();$('text-export').hidden=!ex;$('text-export').href='/api/versions/'+state.version+'/export';
+ const control=el('button','Delete','text-button');control.onclick=wrap(async()=>{if(!confirm('Delete this document, all versions, and associated results?'))return;await api('/api/documents/'+d.document,{method:'DELETE'});versionRequest++;state.version=null;state.detail=null;state.result=null;
+ resetSources();updateChecks();clear('analysis-result');clear('document-meta');clear('extraction-warnings');
+ $('rewrite-document').value='';await loadPassages();
+ $('analysis-result').hidden=true;await refreshDocuments();if(!state.docs.length){clear('document-preview');$('document-preview').append(el('p','Add a document to begin.'));$('document-title').textContent='Preview your draft';$('run-analysis').disabled=true;$('confirm-box').hidden=true;$('text-export').hidden=true;}await refreshJobs();notify('Deleted from active storage. Other reports may still contain reference excerpts.');});
  if(!ex){$('document-preview').append(el('p','Extraction is queued or processing. Check Activity for details.'));$('analysis-help').textContent='Waiting for extraction.';$('document-meta').append(control);return;}
  $('document-meta').append(el('span',ex.word_count+' words'),el('span',d.filename),el('span',d.reviewed?'Extraction confirmed':'Review extraction'),control);
  const document=state.docs.find(doc=>doc.id===d.document);if(document&&document.versions.length>1){const versions=el('select');versions.setAttribute('aria-label','Preview document version');for(const [i,v]of document.versions.entries()){const option=new Option('Version '+(document.versions.length-i)+(v.parent?' · revision':' · original'),v.id);option.selected=v.id===state.version;versions.append(option);}versions.onchange=wrap(()=>selectVersion(versions.value));$('document-meta').append(versions);}
  for(const warning of ex.warnings)$('extraction-warnings').append(el('div',warning,'warning'));
  const spans=state.result?.similarity?.highlight_spans||state.result?.similarity?.spans||[];
  for(const block of ex.blocks){$('document-preview').append(el('div',block.location+(block.kind==='table'?' · table: excluded from prose tools':''),'location-label'));const p=el('p',undefined,'document-block');const text=Array.from(ex.text).slice(block.start,block.end).join('');p.append(markedText(text,spans.filter(s=>s.end>block.start&&s.start<block.end),block.start));$('document-preview').append(p);}
- $('analysis-help').textContent=d.reviewed?'Model outputs and source evidence remain separate.':'Confirm that the extraction matches your document.';
+
 }
 async function refreshJobs(){
  const previous=state.jobs;const next=await api('/api/jobs');if(state.jobsLoaded&&JSON.stringify(next)===JSON.stringify(previous))return;state.jobsLoaded=true;state.jobs=next;clear('job-list');
  if(!state.jobs.length)$('job-list').append(el('p','Your processing history will appear here.','muted'));
  for(const job of state.jobs){const row=el('div',undefined,'job-row');const main=el('div');main.append(el('strong',({extract:'Document extraction',analyse:'Writing analysis',rewrite:'Revision candidate'})[job.kind]),el('small',new Date(job.created*1000).toLocaleString()));const status=el('div');status.append(el('span',job.state,'status '+job.state),el('small',job.error||job.stage));const actions=el('div',undefined,'job-actions');if(['succeeded','partial'].includes(job.state)&&job.kind!=='extract'){const view=el('button','View result','text-button');view.onclick=wrap(()=>showJob(job.id));actions.append(view);const exportLink=el('a','Export JSON','text-button');exportLink.href='/api/jobs/'+job.id+'/export';actions.append(exportLink);}if(['running','queued'].includes(job.state)){const cancel=el('button','Cancel','text-button');cancel.onclick=wrap(async()=>{await api('/api/jobs/'+job.id+'/cancel',{method:'POST'});await refreshJobs();});actions.append(cancel);}row.append(main,status,actions);$('job-list').append(row);}
- for(const job of state.jobs){const old=previous.find(j=>j.id===job.id);if(old&&['queued','running'].includes(old.state)&&!['queued','running'].includes(job.state)){if(job.kind==='extract'&&job.version===state.version){state.detail=await api('/api/versions/'+state.version);renderDocument();await refreshDocuments();}if(['succeeded','partial'].includes(job.state)&&job.kind!=='extract')await showJob(job.id);else if(job.state==='failed')notify(job.error||'Processing failed.');}}
+ for(const job of state.jobs){const old=previous.find(j=>j.id===job.id);if(old&&['queued','running'].includes(old.state)&&!['queued','running'].includes(job.state)){if(job.kind==='extract'&&job.version===state.version){await selectVersion(job.version);}if(['succeeded','partial'].includes(job.state)&&job.kind!=='extract')await showJob(job.id);else if(job.state==='failed')notify(job.error||'Processing failed.');}}
 }
-async function showJob(id){const job=await api('/api/jobs/'+id);if(job.kind==='analyse'){await selectVersion(job.version);state.result=job.result;renderAnalysis(job.result);renderDocument();setTab('analyse');}else if(job.kind==='rewrite'){state.revision=job.result;state.revisionJob=id;$('rewrite-document').value=job.version;await loadPassages();renderRevision(job.result);setTab('rewrite');}}
+async function showJob(id){const job=await api('/api/jobs/'+id);if(job.kind==='analyse'){if(!await selectVersion(job.version))return;state.result=job.result;renderAnalysis(job.result);renderDocument();setTab('analyse');}else if(job.kind==='rewrite'){$('rewrite-document').value=job.version;
+ if(!await loadPassages())return;
+ state.revision=job.result;state.revisionJob=id;
+ const index=state.passages.findIndex(p=>p.text===job.result.original);
+ if(index>=0)$('passage-select').value=String(index);
+ renderRevision(job.result);setTab('rewrite');}}
 const MATCH_LABELS={exact:'Exact copy',near:'Close rewording',cited_quotation:'Cited quotation · not counted',reference_list:'Reference list · not counted'};
 function percentOf(words,total){return total?(100*words/total).toFixed(1)+'%':'not assessable';}
 function similaritySummary(sim){const card=el('section',undefined,'panel');const b=sim.breakdown;const score=b?sim.match_coverage:sim.coverage;
@@ -88,8 +154,14 @@ function renderAnalysis(result){clear('analysis-result');$('analysis-result').hi
  if(sim)$('analysis-result').append(similarityEvidence(sim));
  if(det){const card=el('section',undefined,'panel');card.append(el('h2','Passage-level model output'),el('p','Higher values indicate greater similarity to AI-labelled examples in the training sample. Calibration and generalisation are unverified.','small muted'));for(const p of det.passages){const row=el('div',undefined,'score-row');row.append(el('strong',p.score===undefined?'Unscored':p.score.toFixed(3)),el('small',`${p.location} · ${p.words} words · offsets ${p.start}–${p.end}`),el('p',Array.from(state.detail.extraction.text).slice(p.start,Math.min(p.end,p.start+180)).join('')+'…'));card.append(row);}$('analysis-result').append(card);}
 }
-async function loadPassages(){clear('passage-select');state.passages=[];$('generate-revision').disabled=true;$('revision-content').hidden=true;$('revision-empty').hidden=false;const id=$('rewrite-document').value;if(!id){$('original-passage').textContent='Choose a confirmed document version.';return;}state.passages=await api('/api/versions/'+id+'/passages');for(const [i,p]of state.passages.entries())$('passage-select').append(new Option(`${p.location} · ${p.words} words · passage ${i+1}`,String(i)));choosePassage();}
-function choosePassage(){const p=state.passages[Number($('passage-select').value)];$('original-passage').textContent=p?.text||'No eligible prose passages.';$('generate-revision').disabled=!p||p.words<10||p.words>500;$('revision-content').hidden=true;$('revision-empty').hidden=false;}
+let passageRequest=0;
+async function loadPassages(){
+ const request=++passageRequest;
+ $('protected-items').value='';
+ state.revision=null;state.revisionJob=null;
+ for(const id of ['original-passage','revised-passage','revision-diff','preservation-changes'])clear(id);
+ clear('passage-select');state.passages=[];$('generate-revision').disabled=true;$('revision-content').hidden=true;$('revision-empty').hidden=false;const id=$('rewrite-document').value;if(!id){$('original-passage').textContent='Choose a confirmed document version.';return;}const passages=await api('/api/versions/'+id+'/passages');if(request!==passageRequest)return false;state.passages=passages;for(const [i,p]of state.passages.entries())$('passage-select').append(new Option(`${p.location} · ${p.words} words · passage ${i+1}`,String(i)));choosePassage();return true;}
+function choosePassage(){ $('protected-items').value='';const p=state.passages[Number($('passage-select').value)];$('original-passage').textContent=p?.text||'No eligible prose passages.';$('generate-revision').disabled=!p||p.words<10||p.words>500;$('revision-content').hidden=true;$('revision-empty').hidden=false;}
 function renderPreservation(report) {
   const list = $('preservation-changes');
   clear('preservation-changes');
@@ -127,18 +199,72 @@ function renderPreservation(report) {
 function renderRevision(result){$('revision-content').hidden=false;$('revision-empty').hidden=true;$('original-passage').textContent=result.original;$('revised-passage').textContent=result.revised;clear('revision-diff');for(const part of result.diff){if(part.operation==='equal')$('revision-diff').append(document.createTextNode(part.original));else{if(part.original)$('revision-diff').append(el('del',part.original));if(part.revised)$('revision-diff').append(el('ins',part.revised));}}renderPreservation(result.preservation);
  $('acknowledge-label').hidden=!result.preservation.changes.length;$('reviewed-revision').checked=false;$('acknowledge-changes').checked=false;const blocked=result.preservation.changes.some(c=>c.category==='protected_text');
  if(blocked) $('preservation-changes').append(el('p','Protected text changed. This candidate cannot be saved.','warning'));
- $('accept-revision').disabled=blocked||!!result.accepted_version;$('accept-revision').textContent=result.accepted_version?'Saved as a new version':'Save as a new version';}
+ updateSave();$('accept-revision').textContent=result.accepted_version?'Saved as a new version':'Save as a new version';}
+function updateSave(){
+  const result=state.revision;
+  if(!result)return;
+  const changes=result.preservation.changes;
+  const reason=result.accepted_version ? 'This version is already saved.'
+    : changes.some(c=>c.category==='protected_text') ? 'Generate another suggestion to preserve the protected text.'
+    : !$('reviewed-revision').checked ? 'Review the comparison and tick the first box to continue.'
+    : changes.length && !$('acknowledge-changes').checked ? 'Review the listed changes before saving.' : '';
+  $('save-help').textContent=reason;
+  $('accept-revision').disabled=!!reason;
+}
+$('reviewed-revision').onchange=updateSave;
+$('acknowledge-changes').onchange=updateSave;
 document.querySelectorAll('[data-tab]').forEach(n=>n.onclick=()=>setTab(n.dataset.tab));
 let registration=false;
 $('register-toggle').onclick=()=>{registration=!registration;$('invite-label').hidden=!registration;$('auth-title').textContent=registration?'Join the private pilot.':'Welcome back.';$('login-button').textContent=registration?'Create invited account':'Open workspace';$('register-toggle').textContent=registration?'Already have an account?':'Have an invitation?';};
 $('login-form').onsubmit=async e=>{e.preventDefault();$('auth-error').textContent='';$('login-button').disabled=true;try{await api(state.me.setup_required?'/api/setup':registration?'/api/register':'/api/login',{method:'POST',body:{name:$('account-name').value,password:$('password').value,invite:$('invite-code').value}});$('password').value='';await boot();}catch(err){$('auth-error').textContent=err.message;}finally{$('login-button').disabled=false;}};
 $('logout').onclick=wrap(async()=>{await api('/api/logout',{method:'POST'});location.reload();});
+$('mobile-logout').onclick=$('logout').onclick;
 for(const id of ['upload-open','upload-inline'])$(id).onclick=()=>$('upload-dialog').showModal();
 $('upload-close').onclick=()=>$('upload-dialog').close();$('method-button').onclick=()=>$('method-dialog').showModal();$('method-close').onclick=()=>$('method-dialog').close();
 $('upload-form').onsubmit=wrap(async e=>{e.preventDefault();const file=$('upload-file').files[0];if(!file)return;if(file.size>10*1024*1024)throw new Error('Maximum upload is 10 MB.');const data=new FormData();data.append('file',file);data.append('title',$('upload-title').value);$('upload-submit').disabled=true;try{const result=await api('/api/documents',{method:'POST',body:data});$('upload-dialog').close();$('upload-form').reset();await refreshDocuments();await selectVersion(result.version_id);setTab('analyse');await refreshJobs();notify('Uploaded. Extraction is queued.');}finally{$('upload-submit').disabled=false;}});
 $('confirm-extraction').onclick=wrap(async()=>{if(!$('confirm-check').checked)throw new Error('Review the extracted text and tick the confirmation first.');await api('/api/versions/'+state.version+'/confirm',{method:'POST',body:{reviewed:true,english:true}});await selectVersion(state.version);notify('Extraction confirmed.');});
-$('search-preview').onclick=wrap(async()=>{if(!state.version)throw new Error('Choose and confirm a document first.');const data=await api('/api/versions/'+state.version+'/search-preview');$('search-queries').value=data.queries.join('\n');$('search-box').hidden=false;$('search-consent').checked=false;});
-$('run-analysis').onclick=wrap(async()=>{const result=await api('/api/analyses',{method:'POST',body:{version_id:state.version,detector:$('detector-check').checked,similarity:$('similarity-check').checked,reference_ids:Array.from($('reference-select').selectedOptions).map(n=>n.value),urls:$('source-urls').value.split('\n').map(s=>s.trim()).filter(Boolean),search_queries:$('search-consent').checked?$('search-queries').value.split('\n').map(s=>s.trim()).filter(Boolean):[],search_consent:$('search-consent').checked}});await refreshJobs();notify('Analysis queued. You can follow it in Activity.');});
+$('similarity-check').onchange=()=>{
+  if(!$('similarity-check').checked)discardSearch();
+  updateChecks();
+};
+$('detector-check').onchange=updateChecks;
+$('search-clear').onclick=()=>{discardSearch();$('search-preview').focus();};
+$('search-queries').oninput=()=>{$('search-consent').checked=false;};
+$('search-preview').onclick=wrap(async()=>{
+  discardSearch();
+  const request=previewRequest;
+  const data=await api('/api/versions/'+state.version+'/search-preview');
+  if(request!==previewRequest)return;
+  if(!data.queries.length){notify('No excerpts available for this document.');return;}
+  $('search-queries').value=data.queries.map(q=>q.replace(/\s+/g,' ')).join('\n');
+  $('search-box').hidden=false;
+  $('search-preview').setAttribute('aria-expanded','true');
+  $('search-queries').focus();
+});
+function lines(id){
+  return $(id).value.split('\n').map(s=>s.trim()).filter(Boolean);
+}
+$('run-analysis').onclick=wrap(async()=>{
+  const similarity=$('similarity-check').checked;
+  const approved=similarity && state.me.web_search_configured && !$('search-box').hidden && $('search-consent').checked;
+  const queries=approved ? lines('search-queries') : [];
+  if(approved && !queries.length)throw new Error('Add an excerpt or discard the preview.');
+  if(queries.length>8 || queries.some(q=>q.length>500))throw new Error('Use up to eight lines of 500 characters each.');
+  const body={
+    version_id:state.version, detector:$('detector-check').checked, similarity,
+    reference_ids:similarity ? Array.from($('reference-select').selectedOptions,n=>n.value) : [],
+    urls:similarity ? lines('source-urls') : [],
+    search_queries:queries, search_consent:queries.length>0
+  };
+  sending=true;
+  $('search-consent').checked=false;
+  updateChecks();
+  try{
+    await api('/api/analyses',{method:'POST',body});
+    await refreshJobs();
+    notify('Analysis queued. Follow it in Activity.');
+  }finally{sending=false;updateChecks();}
+});
 $('rewrite-document').onchange=wrap(loadPassages);$('passage-select').onchange=choosePassage;
 $('generate-revision').onclick=wrap(async()=>{const p=state.passages[Number($('passage-select').value)];if(!p)throw new Error('Choose a passage.');await api('/api/revisions',{method:'POST',body:{version_id:$('rewrite-document').value,start:p.start,end:p.end,protected:$('protected-items').value.split('\n').map(s=>s.trim()).filter(Boolean)}});await refreshJobs();notify('Local revision queued. The original remains unchanged.');});
 $('accept-revision').onclick=wrap(async()=>{const r=await api('/api/revisions/'+state.revisionJob+'/accept',{method:'POST',body:{reviewed:$('reviewed-revision').checked,acknowledge_changes:$('acknowledge-changes').checked}});await refreshDocuments();await selectVersion(r.version_id);setTab('analyse');notify('Saved as a new version. Review its extraction before analysis.');});
