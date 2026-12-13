@@ -16,3 +16,14 @@ jobs:
       - run: python -m compileall -q writinglab scripts
       - run: python scripts/eval_preservation.py
       - run: python scripts/eval_similarity.py
+  pages:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --check static/app.js
+      - run: npm install --no-save --no-audit --no-fund playwright@1.66.0
+      - run: npx playwright install --with-deps chromium
+      - run: node tests/pilot-ui.cjs

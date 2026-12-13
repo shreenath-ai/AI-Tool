@@ -10,8 +10,10 @@ async function api(path, options={}){
  if(options.method && options.method!=='GET' && state.me?.csrf)headers['X-CSRF-Token']=state.me.csrf;
  const response=await fetch(path,{...options,headers});
  if(response.status===401 && state.me?.authenticated){
+   state.me.authenticated=false;
    $('workspace').hidden=true;
    document.querySelectorAll('dialog[open]').forEach(dialog=>dialog.close());
+   try{sessionStorage.setItem('wl-expired','1');}catch{}
    location.reload();
    throw new Error('Your session expired. Please sign in again.');
  }
@@ -23,7 +25,7 @@ function wrap(fn){return async event=>{try{await fn(event);}catch(error){notify(
 function setTab(tab){state.tab=tab;for(const name of ['analyse','rewrite','activity'])$(name+'-tab').hidden=name!==tab;document.querySelectorAll('[data-tab]').forEach(n=>n.classList.toggle('active',n.dataset.tab===tab));const titles={analyse:['Analyse writing','Review your draft','Check the extracted text, then choose which analyses to run.'],rewrite:['Humanizer','Revise a passage','Compare the suggestion with your draft before saving a new version.'],activity:['Activity & exports','Activity and exports','Review processing states, model versions, and downloadable evidence.']};$('page-crumb').textContent=titles[tab][0];$('page-title').textContent=titles[tab][1];$('page-description').textContent=titles[tab][2];}
 async function boot(){
  state.me=await api('/api/me');$('auth').hidden=state.me.authenticated;$('workspace').hidden=!state.me.authenticated;
- if(!state.me.authenticated){$('auth-title').textContent=state.me.setup_required?'Make this lab yours.':'Welcome back.';$('auth-description').textContent=state.me.setup_required?'Create the owner account on this computer.':'Sign in to pick up where you left off.';$('login-button').textContent=state.me.setup_required?'Create private workspace':'Open workspace';$('register-toggle').hidden=state.me.setup_required;return;}
+ if(!state.me.authenticated){$('auth-title').textContent=state.me.setup_required?'Make this lab yours.':'Welcome back.';$('auth-description').textContent=state.me.setup_required?'Create the owner account on this computer.':'Sign in to pick up where you left off.';$('login-button').textContent=state.me.setup_required?'Create private workspace':'Open workspace';$('register-toggle').hidden=state.me.setup_required;let expired=false;try{expired=sessionStorage.getItem('wl-expired')==='1';sessionStorage.removeItem('wl-expired');}catch{}if(expired)$('auth-error').textContent='Your session expired, so the page was cleared. Sign in again to continue.';return;}
  $('account-label').textContent=state.me.name;$('avatar').textContent=state.me.name[0].toUpperCase();$('create-invite').hidden=!state.me.admin;
  renderModels(); updateChecks(); await refreshDocuments();await refreshJobs();
 }
@@ -43,8 +45,10 @@ async function refreshDocuments(){
 let previewRequest = 0;
 let versionRequest = 0;
 let sending = false;
+let searchNote = '';
 function discardSearch() {
   previewRequest++;
+  searchNote='';
   $('search-queries').value='';
   $('search-consent').checked=false;
   $('search-box').hidden=true;
@@ -57,13 +61,16 @@ function updateChecks() {
   $('search-preview').disabled=!ready || !sources || !state.me.web_search_configured;
   $('search-status').textContent=!state.me.web_search_configured
     ? 'Web search is off. You can compare uploaded references or public URLs.'
-    : ready ? 'Optional. Nothing goes to Tavily without your approval.'
+    : ready ? searchNote || 'Optional. Nothing goes to Tavily without your approval.'
             : 'Confirm the document to preview excerpts.';
   const selected=sources || $('detector-check').checked;
+  const hasSource=$('reference-select').selectedOptions.length>0 || lines('source-urls').length>0
+    || (!$('search-box').hidden && $('search-consent').checked && lines('search-queries').length>0);
   $('run-analysis').disabled=sending || !ready || !selected;
   $('analysis-help').textContent=!ready ? 'Choose a document and confirm its text.'
     : !selected ? 'Choose at least one check.'
-    : sources ? 'Add a source for a similarity result.' : 'Only the experimental detector will run.';
+    : !sources ? 'Only the experimental detector will run.'
+    : hasSource ? 'Ready to run.' : 'Add a reference, a URL or approved search excerpts for a similarity result.';
 }
 function resetSources() {
   discardSearch();
@@ -93,7 +100,7 @@ async function selectVersion(version){
  state.detail=detail;
  renderDocument();await refreshDocuments();
  if(request!==versionRequest)return false;
- if(state.detail.reviewed){$('rewrite-document').value=version;await loadPassages();}
+ if(state.detail.reviewed && !state.revision){$('rewrite-document').value=version;await loadPassages();}
  return request===versionRequest;
 }
 function markedText(text,spans,base=0){const frag=document.createDocumentFragment();let pos=0;for(const s of spans){const start=Math.max(0,s.start-base),end=Math.min(Array.from(text).length,s.end-base);if(end<=start || start<pos)continue;const chars=Array.from(text);frag.append(document.createTextNode(chars.slice(pos,start).join('')));const mark=el('mark',chars.slice(start,end).join(''),s.kind?'match-'+s.kind:undefined);if(s.kind)mark.title=MATCH_LABELS[s.kind]||'';frag.append(mark);pos=end;}frag.append(document.createTextNode(Array.from(text).slice(pos).join('')));return frag;}
@@ -115,13 +122,15 @@ async function refreshJobs(){
  const previous=state.jobs;const next=await api('/api/jobs');if(state.jobsLoaded&&JSON.stringify(next)===JSON.stringify(previous))return;state.jobsLoaded=true;state.jobs=next;clear('job-list');
  if(!state.jobs.length)$('job-list').append(el('p','Your processing history will appear here.','muted'));
  for(const job of state.jobs){const row=el('div',undefined,'job-row');const main=el('div');main.append(el('strong',({extract:'Document extraction',analyse:'Writing analysis',rewrite:'Revision candidate'})[job.kind]),el('small',new Date(job.created*1000).toLocaleString()));const status=el('div');status.append(el('span',job.state,'status '+job.state),el('small',job.error||job.stage));const actions=el('div',undefined,'job-actions');if(['succeeded','partial'].includes(job.state)&&job.kind!=='extract'){const view=el('button','View result','text-button');view.onclick=wrap(()=>showJob(job.id));actions.append(view);const exportLink=el('a','Export JSON','text-button');exportLink.href='/api/jobs/'+job.id+'/export';actions.append(exportLink);}if(['running','queued'].includes(job.state)){const cancel=el('button','Cancel','text-button');cancel.onclick=wrap(async()=>{await api('/api/jobs/'+job.id+'/cancel',{method:'POST'});await refreshJobs();});actions.append(cancel);}row.append(main,status,actions);$('job-list').append(row);}
- for(const job of state.jobs){const old=previous.find(j=>j.id===job.id);if(old&&['queued','running'].includes(old.state)&&!['queued','running'].includes(job.state)){if(job.kind==='extract'&&job.version===state.version){await selectVersion(job.version);}if(['succeeded','partial'].includes(job.state)&&job.kind!=='extract')await showJob(job.id);else if(job.state==='failed')notify(job.error||'Processing failed.');}}
+ for(const job of state.jobs){const old=previous.find(j=>j.id===job.id);if(old&&['queued','running'].includes(old.state)&&!['queued','running'].includes(job.state)){if(job.kind==='extract'&&job.version===state.version){await selectVersion(job.version);}if(['succeeded','partial'].includes(job.state)&&job.kind!=='extract'){const tab=job.kind==='analyse'?'analyse':'rewrite';if(state.tab===tab&&!(tab==='rewrite'&&state.revision))await showJob(job.id);else notify((job.kind==='analyse'?'Analysis':'Revision candidate')+' finished. Open it from Activity & exports.');}else if(job.state==='failed')notify(job.error||'Processing failed.');}}
 }
 async function showJob(id){const job=await api('/api/jobs/'+id);if(job.kind==='analyse'){if(!await selectVersion(job.version))return;state.result=job.result;renderAnalysis(job.result);renderDocument();setTab('analyse');}else if(job.kind==='rewrite'){$('rewrite-document').value=job.version;
  if(!await loadPassages())return;
  state.revision=job.result;state.revisionJob=id;
- const index=state.passages.findIndex(p=>p.text===job.result.original);
- if(index>=0)$('passage-select').value=String(index);
+ const cfg=job.config||{};
+ const index=state.passages.findIndex(p=>cfg.start!==undefined?p.start===cfg.start&&p.end===cfg.end:p.text===job.result.original);
+ if(index>=0){$('passage-select').value=String(index);choosePassage();if(Array.isArray(cfg.protected)&&cfg.protected.length&&!$('protected-items').value){$('protected-items').value=cfg.protected.join('\n');saveProtected();}}
+ else{$('passage-select').selectedIndex=-1;$('generate-revision').disabled=true;notify('This passage no longer matches the document version. You can review the candidate but not generate a new one from it.');}
  renderRevision(job.result);setTab('rewrite');}}
 const MATCH_LABELS={exact:'Exact copy',near:'Close rewording',cited_quotation:'Cited quotation · not counted',reference_list:'Reference list · not counted'};
 function percentOf(words,total){return total?(100*words/total).toFixed(1)+'%':'not assessable';}
@@ -155,13 +164,16 @@ function renderAnalysis(result){clear('analysis-result');$('analysis-result').hi
  if(det){const card=el('section',undefined,'panel');card.append(el('h2','Passage-level model output'),el('p','Higher values indicate greater similarity to AI-labelled examples in the training sample. Calibration and generalisation are unverified.','small muted'));for(const p of det.passages){const row=el('div',undefined,'score-row');row.append(el('strong',p.score===undefined?'Unscored':p.score.toFixed(3)),el('small',`${p.location} · ${p.words} words · offsets ${p.start}–${p.end}`),el('p',Array.from(state.detail.extraction.text).slice(p.start,Math.min(p.end,p.start+180)).join('')+'…'));card.append(row);}$('analysis-result').append(card);}
 }
 let passageRequest=0;
+const protectedText=new Map();
+function passageKey(){const p=state.passages[Number($('passage-select').value)];return p?$('rewrite-document').value+':'+p.start+':'+p.end:null;}
+function saveProtected(){const key=passageKey();if(!key)return;const value=$('protected-items').value;if(value.trim())protectedText.set(key,value);else protectedText.delete(key);}
 async function loadPassages(){
  const request=++passageRequest;
  $('protected-items').value='';
  state.revision=null;state.revisionJob=null;
  for(const id of ['original-passage','revised-passage','revision-diff','preservation-changes'])clear(id);
  clear('passage-select');state.passages=[];$('generate-revision').disabled=true;$('revision-content').hidden=true;$('revision-empty').hidden=false;const id=$('rewrite-document').value;if(!id){$('original-passage').textContent='Choose a confirmed document version.';return;}const passages=await api('/api/versions/'+id+'/passages');if(request!==passageRequest)return false;state.passages=passages;for(const [i,p]of state.passages.entries())$('passage-select').append(new Option(`${p.location} · ${p.words} words · passage ${i+1}`,String(i)));choosePassage();return true;}
-function choosePassage(){ $('protected-items').value='';const p=state.passages[Number($('passage-select').value)];$('original-passage').textContent=p?.text||'No eligible prose passages.';$('generate-revision').disabled=!p||p.words<10||p.words>500;$('revision-content').hidden=true;$('revision-empty').hidden=false;}
+function choosePassage(){ const key=passageKey();$('protected-items').value=key&&protectedText.get(key)||'';const p=state.passages[Number($('passage-select').value)];$('original-passage').textContent=p?.text||'No eligible prose passages.';$('generate-revision').disabled=!p||p.words<10||p.words>500;$('revision-content').hidden=true;$('revision-empty').hidden=false;}
 function renderPreservation(report) {
   const list = $('preservation-changes');
   clear('preservation-changes');
@@ -229,7 +241,11 @@ $('similarity-check').onchange=()=>{
 };
 $('detector-check').onchange=updateChecks;
 $('search-clear').onclick=()=>{discardSearch();$('search-preview').focus();};
-$('search-queries').oninput=()=>{$('search-consent').checked=false;};
+$('search-queries').oninput=()=>{$('search-consent').checked=false;updateChecks();};
+$('search-consent').onchange=updateChecks;
+$('reference-select').onchange=updateChecks;
+$('source-urls').oninput=updateChecks;
+$('protected-items').oninput=saveProtected;
 $('search-preview').onclick=wrap(async()=>{
   discardSearch();
   const request=previewRequest;
@@ -256,18 +272,24 @@ $('run-analysis').onclick=wrap(async()=>{
     urls:similarity ? lines('source-urls') : [],
     search_queries:queries, search_consent:queries.length>0
   };
+  const previewOpen=!$('search-box').hidden;
   sending=true;
   $('search-consent').checked=false;
   updateChecks();
   try{
     await api('/api/analyses',{method:'POST',body});
+    if(previewOpen){
+      discardSearch();
+      searchNote=queries.length ? 'Excerpts were sent with that analysis only. Preview again to search in another one.'
+        : 'Those excerpts were not approved, so that analysis did not search the web.';
+    }
     await refreshJobs();
     notify('Analysis queued. Follow it in Activity.');
   }finally{sending=false;updateChecks();}
 });
 $('rewrite-document').onchange=wrap(loadPassages);$('passage-select').onchange=choosePassage;
 $('generate-revision').onclick=wrap(async()=>{const p=state.passages[Number($('passage-select').value)];if(!p)throw new Error('Choose a passage.');await api('/api/revisions',{method:'POST',body:{version_id:$('rewrite-document').value,start:p.start,end:p.end,protected:$('protected-items').value.split('\n').map(s=>s.trim()).filter(Boolean)}});await refreshJobs();notify('Local revision queued. The original remains unchanged.');});
-$('accept-revision').onclick=wrap(async()=>{const r=await api('/api/revisions/'+state.revisionJob+'/accept',{method:'POST',body:{reviewed:$('reviewed-revision').checked,acknowledge_changes:$('acknowledge-changes').checked}});await refreshDocuments();await selectVersion(r.version_id);setTab('analyse');notify('Saved as a new version. Review its extraction before analysis.');});
+$('accept-revision').onclick=wrap(async()=>{const r=await api('/api/revisions/'+state.revisionJob+'/accept',{method:'POST',body:{reviewed:$('reviewed-revision').checked,acknowledge_changes:$('acknowledge-changes').checked}});state.revision=null;await refreshDocuments();await selectVersion(r.version_id);setTab('analyse');notify('Saved as a new version. Review its extraction before analysis.');});
 $('refresh-jobs').onclick=wrap(refreshJobs);$('create-invite').onclick=wrap(async()=>{const r=await api('/api/invites',{method:'POST'});$('invite-output').textContent='Invitation (valid 24 hours, single use): '+r.invite;});
 boot().catch(err=>notify(err.message));
 setInterval(()=>{if(state.me?.authenticated)refreshJobs().catch(()=>{});},2500);
