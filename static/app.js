@@ -184,7 +184,7 @@ function renderPreservation(report) {
   }
   const labels = {
     possible_role_swap: 'Possible reversal', direction: 'Direction or polarity',
-    possible_name: 'Possible name change', date_order: 'Year order',
+    possible_name: 'Possible name change', possible_label: 'Group or condition label', date_order: 'Year order',
     conditions: 'Condition or scope', qualifiers: 'Certainty or obligation',
     scope: 'Who or what is included', quantity_order: 'Order of quantities',
     treatment: 'Treatment or substance', calendar: 'Day or season', months: 'Month',

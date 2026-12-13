@@ -19,6 +19,10 @@ from writinglab.preservation import check
     ("Mix 10 g salt and 20 g sugar.", "Mix 20 g salt and 10 g sugar.", "quantity_order"),
     ("Samples were exposed to nitrogen.", "Samples were exposed to oxygen.", "treatment"),
     ("Data came from Dublin.", "Data came from Oslo.", "possible_name"),
+    ("Patel published the work.", "Khan published the work.", "possible_name"),
+    ("This approach suits Patel.", "This approach suits Khan.", "possible_name"),
+    ("Group A received the drug.", "Group B received the drug.", "possible_label"),
+    ("Patients in arm C improved.", "Patients in arm D improved.", "possible_label"),
 ])
 def test_specific_review_reason(before, after, category):
     changes = check(before, after)["changes"]
@@ -34,6 +38,9 @@ def test_specific_review_reason(before, after, category):
     ("In May, we checked all pumps.", "We checked all pumps in May."),
     ("Two teams worked together.", "We saw two teams working together."),
     ("After testing, we left.", "We left after testing."),
+    ("However, the sample was small.", "Moreover, the sample was small."),
+    ("This study used surveys.", "Our study used surveys."),
+    ("The pumps failed. Then the team left.", "The pumps failed. Next the team left."),
 ])
 def test_equivalent_forms(before, after):
     result = check(before, after)
