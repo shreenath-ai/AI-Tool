@@ -64,6 +64,7 @@ def run(job_id):
                 if not references:
                     result["similarity"]["state"] = "sources_unavailable"
                     result["similarity"]["coverage"] = None
+                    result["similarity"]["match_coverage"] = None
                     result["errors"].append("NO_SOURCES: Add a verified reference or retrieve a source; no coverage score can be assessed.")
                 partial = partial or bool(result["errors"])
         with db.connection() as con:

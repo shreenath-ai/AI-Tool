@@ -40,9 +40,18 @@ The downloaded research sample's dataset card lists MIT, but upstream human-text
 
 ## What similarity measures
 
-`S = 100 × unique matched eligible word positions / all eligible word positions`.
+Two numbers, always reported together:
 
-All extracted word tokens are eligible for similarity, including tables, headings, quotes and reference lists. This first version has no automatic bibliography/quote exclusions or common-phrase filter. Exact match minimum: 12 words. Token shingles retrieve candidates; actual tokens verify matches. Overlap across sources counts once. No eligible words or no available sources means not assessable. A successfully checked source with no match produces zero observed coverage. DOCX table blocks are excluded from prose tools; PDF tables cannot be classified automatically, so table-heavy PDFs must not be used for prose detection/revision in this build.
+- **Exact coverage** `= 100 × unique words in exact runs / all eligible words`. Exact runs are at least 12 words long. This is the original measure and counts every word, including quotations and reference lists.
+- **Match coverage** `= 100 × unique words in exact runs or close rewording, outside cited quotations and the reference list / all eligible words`.
+
+Close rewording chains short shared word sequences (3 words) that sit close together in both texts. It allows a changed word every few words, small insertions and deletions, and simple word forms (study/studies, show/showed). A passage needs at least 12 identical words and 60% identical words overall. It does **not** find reordered clauses, synonym-heavy paraphrase, translation, or text with every third word changed.
+
+Quotations in double quotation marks count as cited when an author–year, page or numeric citation is in the same sentence, directly after the quotation or before it (for example "Patel et al. (2021) reported that"). Cited quotations are left out of match coverage; uncited quotations still count and are flagged. A citation without quotation marks does not excuse copied wording. Text after a "References", "Bibliography" or "Works Cited" heading in the later 70% of the document is left out of match coverage. Every exclusion is reported in words, never hidden. Block quotations without quotation marks are not recognised.
+
+All extracted word tokens are eligible, including tables and headings. Overlap across sources counts once. No eligible words or no available sources means not assessable. A successfully checked source with no match produces zero observed coverage. DOCX table blocks are excluded from prose tools; PDF tables cannot be classified automatically, so table-heavy PDFs must not be used for prose detection/revision in this build.
+
+Offline measurements (`scripts/eval_similarity.py`): synthetic copies with every 4th to 40th word replaced reach about 100% match coverage; independently written texts on the same topic produce no matches (8 committed pairs, plus 855 local research pairs when the gitignored sample is present). These are synthetic and small samples, not a validated accuracy figure.
 
 This is neither plagiarism adjudication nor Turnitin's formula. Source discovery is sampled, not comprehensive. Failed retrievals remain visible. Source snapshots in results contain matching excerpts and text hashes, not a permanent archive of entire web pages.
 
