@@ -80,7 +80,14 @@ function renderPreservation(report) {
   const labels = {
     possible_role_swap: 'Possible reversal', direction: 'Direction or polarity',
     possible_name: 'Possible name change', date_order: 'Year order',
-    conditions: 'Condition or scope', qualifiers: 'Certainty or obligation'
+    conditions: 'Condition or scope', qualifiers: 'Certainty or obligation',
+    scope: 'Who or what is included', quantity_order: 'Order of quantities',
+    treatment: 'Treatment or substance', calendar: 'Day or season', months: 'Month',
+    units: 'Unit of measurement', volume: 'Volume unit', signed_amounts: 'Amount',
+    negations: 'Negation', contractions: 'Negative contraction', named_items: 'Name',
+    numbers_and_dates: 'Number or date', written_numbers: 'Number in words',
+    protected_text: 'Protected text', acronyms: 'Acronym', citations: 'Citation',
+    quotations: 'Quotation', urls: 'Link'
   };
   for (const c of report.changes) {
     const label = labels[c.category] || c.category.replaceAll('_',' ');

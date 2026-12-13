@@ -1,6 +1,6 @@
 import re
 from collections import Counter
-from .revision_risks import review_changes
+from .revision_risks import changed_text, changed_pairs, review_changes
 
 PATTERNS = {
     "signed_amounts": r"(?<!\w)[+−-]?[$€£¥]?[+−-]?\d+(?:[.,]\d+)*(?:%|kg|mg|km|cm|mm|ml|°[cf])?",
@@ -23,6 +23,10 @@ PATTERNS = {
 }
 
 def items(kind, pattern, text):
+    if kind in {"scope", "conditions"}:
+        # Strip discourse markers only for scope analysis.
+        text = re.sub(r"\b(?:after all(?=\s*[,.;!])|above all(?=\s*[,.;!])|all in all|most importantly|"
+                      r"when it comes to|all things considered)\b", "", text, flags=re.I)
     flags = 0 if kind in {"named_items", "acronyms"} else re.IGNORECASE
     for match in re.finditer(pattern, text, flags):
         value = match.group()
@@ -31,12 +35,14 @@ def items(kind, pattern, text):
             continue
         if kind in {"months", "qualifiers"} and value.lower() == "may":
             # A date cue helps disambiguate the month from modal "may".
-            calendar = bool(re.search(r"\b(?:in|during|by|since|from|until|of|through|\d{1,2})\s+$",
-                                      text[:match.start()], re.I)
-                            or re.match(r"\s+(?:\d{1,4}\b|and June\b)", text[match.end():], re.I)
-                            or (value == "May" and text[:match.start()].strip()
-                                and text[:match.start()].rstrip()[-1] not in ".!?"))
-            if calendar != (kind == "months"):
+            prefix, suffix = text[:match.start()], text[match.end():]
+            calendar = (re.search(r"\b(?:in|during|by|since|from|until|of|through)\s+$", prefix, re.I)
+                        or re.match(r"\s+(?:\d{1,4}\b|and June\b)", suffix, re.I)
+                        or value == "May" and re.search(r"\b(?:[12]?\d|3[01])\s+$", prefix))
+            if kind == "months" and not calendar:
+                continue
+            if kind == "qualifiers" and (calendar or value == "May" and prefix.strip()
+                                         and prefix.rstrip()[-1] not in ".!?"):
                 continue
         if kind in {"written_numbers", "conditions", "calendar", "scope", "months",
                     "units", "qualifiers", "volume", "negations"}:
@@ -44,41 +50,48 @@ def items(kind, pattern, text):
         yield value
 
 
-def differences(old, new, kind):
-    removed, added = old-new, new-old
-    equivalents = {
-        "negations": [("cannot", "not able to")],
-        "qualifiers": [("suggest", "point to"), ("suggests", "points to")],
-    }
-    for a, b in equivalents.get(kind, []):
-        for x, y in ((a, b), (b, a)):
-            amount = min(removed[x], added[y])
-            if amount:
-                removed[x] -= amount
-                added[y] -= amount
-    return +removed, +added
+def local_differences(before, after, kind, pattern):
+    """Only suppress synonymous cues if the rest of the claim is identical."""
+    def normalize(text):
+        if kind == "negations":
+            return re.sub(r"\b(?:(?:is |are |am )?not able to|can['’]t|can not)\b", "cannot", text.casefold())
+        if kind == "scope":
+            return re.sub(r"\b(?:each|every)\s+([a-z]+)\b", r"all \1s", text.casefold())
+        return text.casefold()
+
+    if kind in {"scope", "negations"} and normalize(before) == normalize(after):
+        return Counter(), Counter()
+    old = Counter(items(kind, pattern, before))
+    new = Counter(items(kind, pattern, after))
+    return old-new, new-old
 
 
 def check(original, revised, protected=None):
     changes = []
+    left, right = changed_text(original, revised)
+    pairs = list(changed_pairs(left, right))
+    residual = (" ".join(left), " ".join(right))
     for kind, pattern in PATTERNS.items():
         # Named items are a deterministic heuristic, not a complete NER system.
-        old = Counter(items(kind, pattern, original))
-        new = Counter(items(kind, pattern, revised))
+        removed, added = Counter(), Counter()
+        local = kind in {"negations", "qualifiers", "scope", "conditions", "contractions"}
+        for before, after in (pairs if local else [(original, revised)]):
+            lost, gained = local_differences(before, after, kind, pattern)
+            removed.update(lost)
+            added.update(gained)
         if kind == "signed_amounts":
-            for counter in (old, new):
+            for counter in (removed, added):
                 for value in list(counter):
                     if re.fullmatch(r"\d+(?:[.,]\d+)*%?", value):
                         del counter[value]
-        removed, added = differences(old, new, kind)
         for value, count in removed.items():
             changes.append({"category": kind, "action": "removed", "value": value, "count": count})
         for value, count in added.items():
             changes.append({"category": kind, "action": "added", "value": value, "count": count})
-    for warning in review_changes(original, revised):
+    for warning in review_changes(pairs, residual):
         if warning["category"] == "possible_name" and any(
-                re.findall(PATTERNS[k], warning["original"], re.I)
-                != re.findall(PATTERNS[k], warning["revised"], re.I)
+                list(items(k, PATTERNS[k], warning["original"]))
+                != list(items(k, PATTERNS[k], warning["revised"]))
                 for k in ("months", "calendar")):
             continue
         changes.append(warning)
@@ -87,6 +100,6 @@ def check(original, revised, protected=None):
         if delta:
             changes.append({"category": "protected_text", "action": "added" if delta > 0 else "removed",
                             "value": value, "count": abs(delta)})
-    return {"version": "preservation-v3", "changes": changes, "needs_review": True,
+    return {"version": "preservation-v4", "changes": changes, "needs_review": True,
             "automatic_acceptance_allowed": False,
             "note": "Heuristic checks can miss changes in meaning. Review the full comparison before saving."}

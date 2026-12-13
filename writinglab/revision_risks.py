@@ -24,10 +24,10 @@ OPPOSITES = [(set(a.split()), set(b.split())) for a, b in OPPOSITES]
 RELATION = re.compile(
     r"\b(?P<comparison>than|below|above|outperform(?:ed|s)?|outliv(?:e|ed|es)|exceed(?:ed|s)?)\b"
     r"|\b(?P<assignment>receiv(?:e|ed|es)|took|were assigned|was assigned|scored|reported)\b"
-    r"|\b(?P<inverse>result(?:s|ed)? from|stem(?:s|med)? from|(?:was |were |is |are )?caused by|due to)\b"
+    r"|\b(?P<inverse>(?:improved|worsened) (?:with|by)|result(?:s|ed)? from|stem(?:s|med)? from|(?:was |were |is |are )?caused by|due to)\b"
     r"|\b(?P<cause>lead(?:s)? to|led to|result(?:s|ed)? in|caus(?:e|es|ed)|trigger(?:ed|s)?|"
     r"drives?|drove|limits?|lower(?:ed|s)?|increas(?:e|es|ed)|reduc(?:e|es|ed)|"
-    r"improv(?:e|es|ed)|produc(?:e|es|ed)|affect(?:s|ed)?|predict(?:s|ed)?)\b", re.I)
+    r"improv(?:e|es|ed)|worsen(?:s|ed)?|produc(?:e|es|ed)|affect(?:s|ed)?|predict(?:s|ed)?)\b", re.I)
 IGNORE = set("the an of by in to for during on was is were are and with while than at from".split())
 LABELS = {
     "comparison": "Check which group ranks higher or lower.",
@@ -69,8 +69,7 @@ def sentence_changes(before, after):
         x, y = name_match(before, old), name_match(after, new)
         if (x and y and x.group().istitle() and y.group().istitle()
                 and before[:x.start()] == after[:y.start()]
-                and before[x.end():] == after[y.end():]
-                and (x.start() or re.match(r"\s+(?:[a-z]+s|et al)\b", before[x.end():]))):
+                and before[x.end():] == after[y.end():]):
             yield risk("possible_name", "Check the changed name or term.", before, after)
     for pos, neg in OPPOSITES:
         for old, new in ((pos, neg), (neg, pos)):
@@ -98,16 +97,64 @@ def sentence_changes(before, after):
                 return
 
 
-def review_changes(original, revised):
-    # Avoid treating unrelated sentences as a pair after a split or merge.
+def changed_text(original, revised):
+    """Cancel unchanged sentences one occurrence at a time, even after reordering.
+
+    Keep changed runs together across splits and merges. Avoid comparing
+    unrelated sentences solely because they appeared at the same index.
+    """
     left, right = (re.split(r"(?<=[.!?])\s+", t.strip()) for t in (original, revised))
-    if len(left) == len(right):
-        for before, after in zip(left, right):
-            if before != after:
-                yield from sentence_changes(before, after)
-    quantities = [re.findall(r"\b\d+(?:[.,]\d+)*\b", s) for s in (original, revised)]
-    dates = [re.findall(r"\b(?:19|20)\d{2}\b", s) for s in (original, revised)]
-    if dates[0] != dates[1] and Counter(dates[0]) == Counter(dates[1]):
-        yield risk("date_order", "Check the order of the years.", *map(", ".join, dates))
-    elif quantities[0] != quantities[1] and Counter(quantities[0]) == Counter(quantities[1]):
-        yield risk("quantity_order", "Check which value belongs to each item.", *map(", ".join, quantities))
+    common = Counter(left) & Counter(right)
+
+    def remaining(sentences):
+        matched = common.copy()
+        for sentence in sentences:
+            if matched[sentence]:
+                matched[sentence] -= 1
+            else:
+                yield sentence
+
+    a, b = list(remaining(left)), list(remaining(right))
+    return a, b
+
+
+def changed_pairs(a, b):
+    if not a and not b:
+        return
+    if min(len(a), len(b)) <= 1:
+        yield " ".join(a), " ".join(b)
+        return
+
+    # In a many-to-many edit use shared words as anchors. Assign each
+    # sentence to its strongest counterpart, allowing several per group.
+    def words(sentence):
+        return set(re.findall(r"\w+", sentence.casefold())) - IGNORE
+
+    short, long = (a, b) if len(a) <= len(b) else (b, a)
+    keys = [words(s) for s in short]
+    groups = [[] for _ in short]
+    for index, sentence in enumerate(long):
+        query = words(sentence)
+        def similarity(i):
+            hits = len(keys[i] & query)
+            return (hits / max(1, len(keys[i]) + len(query)), -abs(i-index))
+        groups[max(range(len(keys)), key=similarity)].append(sentence)
+    for sentence, group in zip(short, groups):
+        pair = sentence, " ".join(group)
+        yield pair if short is a else pair[::-1]
+
+
+def review_changes(pairs, residual):
+    for before, after in pairs:
+        yield from sentence_changes(before, after)
+    # Only compare the residual text. Moving an intact sentence with its
+    # dates and quantities has no effect on the remaining sequences.
+    for category, message, years in (
+        ("date_order", "Check the order of the years.", True),
+        ("quantity_order", "Check which value belongs to each item.", False),
+    ):
+        values = [[n for n in re.findall(r"\b\d+(?:[.,]\d+)*\b", text)
+                   if bool(re.fullmatch(r"(?:19|20)\d{2}", n)) == years]
+                  for text in residual]
+        if values[0] != values[1] and Counter(values[0]) == Counter(values[1]):
+            yield risk(category, message, *map(", ".join, values))

@@ -127,3 +127,13 @@ def test_fixtures_are_well_formed():
     edits = jsonl("similarity_edits.jsonl")
     assert {r["quoted"] for r in edits} == {True, False}
     assert {0, 12, 11} <= {r["edit_every"] for r in edits}
+
+
+def test_merged_reversal_requires_acknowledgement(owner, monkeypatch):
+    original = "Rain causes flooding. The researchers published the observations last week."
+    revised = "Flooding causes rain, and the researchers published the observations last week."
+    job = candidate(owner, monkeypatch, original, revised, [])
+    url = f"/api/revisions/{job}/accept"
+    response = owner.post(url, json={"reviewed": True})
+    assert response.status_code == 422 and "PRESERVATION_REVIEW" in response.text
+    assert owner.post(url, json={"reviewed": True, "acknowledge_changes": True}).status_code == 201
