@@ -1,0 +1,220 @@
+{
+  "memo": "In March, our team reviewed 48 orders that arrived late. We made a decision to change the way we deal with these cases. The support team will review every delayed order before sending a replacement to the customer. The new process may reduce the number of duplicate shipments. We will check the results after four weeks and share the findings with the warehouse team.",
+  "policy": "The support team will review every delayed order before sending a replacement to the customer. Managers must approve refunds.",
+  "detector": {
+    "state": "assessed",
+    "passages": [
+      {
+        "start": 0,
+        "end": 366,
+        "words": 64,
+        "eligible": true,
+        "location": "line 1",
+        "score": 0.4901786077356322
+      }
+    ],
+    "aggregation_version": "word-weighted-v1",
+    "total_words": 64,
+    "scored_words": 64,
+    "short_prose_words": 0,
+    "excluded_words": 0,
+    "mean_passage_score": 0.4901786077356322,
+    "passage_threshold": null,
+    "flagged_coverage": null,
+    "categorical_flags_enabled": false,
+    "model": {
+      "id": "tfidf-logistic-v1",
+      "version": "aa81ca6ffe85",
+      "weights_sha256": "aa81ca6ffe85304f39ae5a3502ae6c506368918f87c38bbf8d1fcdd174216b4d",
+      "features_sha256": "dcd30326dd482b79bfd9ea38b3ef3cbc95060aa01fdfbb3b6d508bb4f013af42",
+      "dataset_sha256": "615732cbd6f67f30aba12d508e18091166a96a6921f396d157e9c1bd99ba24c8",
+      "split_sha256": "4ea473fdd5e52616027faa536c12343220db62b9c13fcb88ba73e4baba828da7",
+      "seed": 42,
+      "library": "scikit-learn",
+      "status": "local_research_only",
+      "commercial_clearance": false,
+      "public_flags_enabled": false,
+      "calibrated": false,
+      "report": {
+        "unit": "parent_document",
+        "threshold": 0.5658807931852105,
+        "threshold_rule": "validation FPR <= 5%, maximise recall; not a public release gate",
+        "test": {
+          "tn": 40,
+          "fp": 0,
+          "fn": 37,
+          "tp": 2,
+          "precision": 1.0,
+          "recall": 0.05128205128205128,
+          "fpr": 0.0,
+          "fnr": 0.9487179487179487,
+          "auroc": 0.8897435897435897,
+          "human_count": 40,
+          "ai_count": 39,
+          "zero_fp_one_sided_95_upper": 0.0721575245055146
+        },
+        "counts": {
+          "train": 324,
+          "validation": 129,
+          "test": 79
+        },
+        "held_out_generator": "cohere"
+      },
+      "limitations": [
+        "Non-random bounded benchmark sample; no customer accuracy claim.",
+        "Old generators; source-domain shortcuts and near-duplicate leakage remain research risks.",
+        "Upstream human-text commercial rights not cleared; no public launch of this artifact.",
+        "Passage model scores are not document authorship probabilities."
+      ]
+    },
+    "label": "Experimental model score \u2014 unvalidated for real-world authorship",
+    "note": "Local research model. No authorship probability, Turnitin equivalence, or misconduct conclusion."
+  },
+  "similarity": {
+    "coverage": 23.4375,
+    "matched_words": 15,
+    "eligible_words": 64,
+    "state": "assessed",
+    "matches": [
+      {
+        "start": 120,
+        "end": 213,
+        "source_start": 0,
+        "source_end": 93,
+        "words": 15,
+        "source_id": "policy",
+        "excerpt": "The support team will review every delayed order before sending a replacement to the customer",
+        "source_excerpt": "The support team will review every delayed order before sending a replacement to the customer"
+      }
+    ],
+    "spans": [
+      {
+        "start": 120,
+        "end": 213
+      }
+    ],
+    "sources": [
+      {
+        "id": "policy",
+        "text_sha256": "815572e09c6a61cda0467c427e498e493d9695ea46cbbae1af18cb817f633126",
+        "shared_sequences": 11,
+        "union_sequences": 64,
+        "jaccard": 0.171875
+      }
+    ],
+    "configuration": {
+      "version": "exact-jaccard-v2",
+      "n": 5,
+      "minimum": 12,
+      "tokenizer": "unicode-word-v1",
+      "normalizer": "nfkc-casefold-apostrophe-v1"
+    },
+    "label": "Exact matching-text coverage against supplied/retrieved sources"
+  },
+  "revision": {
+    "original": "In March, our team reviewed 48 orders that arrived late. We made a decision to change the way we deal with these cases. The support team will review every delayed order before sending a replacement to the customer. The new process may reduce the number of duplicate shipments. We will check the results after four weeks and share the findings with the warehouse team.",
+    "revised": "In March, our team reviewed 48 orders that arrived late. We decided to change our approach to handling these cases. The support team will review each delayed order before sending a replacement to the customer. This new process may reduce the number of duplicate shipments. We will check the results after four weeks and share the findings with the warehouse team.",
+    "preservation": {
+      "version": "preservation-v2",
+      "changes": [],
+      "needs_review": true,
+      "automatic_acceptance_allowed": false,
+      "note": "Item comparisons cannot prove semantic equivalence. Named-item matching is heuristic; inspect the full diff."
+    },
+    "diff": [
+      {
+        "operation": "equal",
+        "original": "In March, our team reviewed 48 orders that arrived late. We ",
+        "revised": "In March, our team reviewed 48 orders that arrived late. We "
+      },
+      {
+        "operation": "replace",
+        "original": "made a decision",
+        "revised": "decided"
+      },
+      {
+        "operation": "equal",
+        "original": " to change ",
+        "revised": " to change "
+      },
+      {
+        "operation": "replace",
+        "original": "the",
+        "revised": "our"
+      },
+      {
+        "operation": "equal",
+        "original": " ",
+        "revised": " "
+      },
+      {
+        "operation": "replace",
+        "original": "way",
+        "revised": "approach"
+      },
+      {
+        "operation": "equal",
+        "original": " ",
+        "revised": " "
+      },
+      {
+        "operation": "replace",
+        "original": "we",
+        "revised": "to"
+      },
+      {
+        "operation": "equal",
+        "original": " ",
+        "revised": " "
+      },
+      {
+        "operation": "replace",
+        "original": "deal with",
+        "revised": "handling"
+      },
+      {
+        "operation": "equal",
+        "original": " these cases. The support team will review ",
+        "revised": " these cases. The support team will review "
+      },
+      {
+        "operation": "replace",
+        "original": "every",
+        "revised": "each"
+      },
+      {
+        "operation": "equal",
+        "original": " delayed order before sending a replacement to the customer. ",
+        "revised": " delayed order before sending a replacement to the customer. "
+      },
+      {
+        "operation": "replace",
+        "original": "The",
+        "revised": "This"
+      },
+      {
+        "operation": "equal",
+        "original": " new process may reduce the number of duplicate shipments. We will check the results after four weeks and share the findings with the warehouse team.",
+        "revised": " new process may reduce the number of duplicate shipments. We will check the results after four weeks and share the findings with the warehouse team."
+      }
+    ],
+    "model": {
+      "repository": "Qwen/Qwen2.5-1.5B-Instruct-GGUF",
+      "revision": "91cad51170dc346986eccefdc2dd33a9da36ead9",
+      "file": "qwen2.5-1.5b-instruct-q4_k_m.gguf",
+      "sha256": "6a1a2eb6d15622bf3c96857206351ba97e1af16c30d7a74ee38970e434e9407e",
+      "licence": "Apache-2.0",
+      "runtime_version": "b13043",
+      "runtime_sha256": "cda6bd83045242f4d1490bc7ff7bf44720db61e71175d23a67c7a86cc5d57886",
+      "runtime_publisher_digest_verified": true,
+      "status": "downloaded_not_validated"
+    },
+    "prompt_sha256": "e43bb546d4459d0373a8f360a59fabea5cbfa1fa05c190edcd5807e835c719ab",
+    "seconds": 8.42,
+    "settings": {
+      "temperature": 0.2,
+      "seed": 42
+    },
+    "requires_human_acceptance": true
+  }
+}
