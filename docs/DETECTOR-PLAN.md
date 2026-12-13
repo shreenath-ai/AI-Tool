@@ -76,6 +76,29 @@ Test rows that duplicate a train or validation text are dropped at sealing.
 
 It picks the lowest threshold where observed false alarms are ≤ 1% both per passage and per document. Write it into the model's `manifest.json` as `passage_threshold`. The final run is `--split test --final`: it checks every sealed file's SHA-256, records the model fingerprint and threshold in `test/OPENED.json`, and refuses any other model or threshold afterwards. A document counts as a false alarm when any of its passages is flagged, because that is what a student would see. The report gives each rate with its 95% Clopper-Pearson upper bound, false alarms by source, subject and split reason, and recall by generator family and variant.
 
+### Human data built and test sealed (13 December)
+
+3,184 human items, 937,953 words, all dated before 30 Nov 2022 (pool SHA-256 `ad427ddf…d604`).
+
+| Source | Items | Licence | Areas |
+|---|---|---|---|
+| arXiv abstracts | 2,525 | CC0 1.0 | cs 749, physics 569, math 387, q-bio 237, stat 203, eess 192, econ 94, q-fin 94 |
+| PMC articles (2-6 paragraphs each, 256-1,100 words) | 659 | CC BY 4.0: 440, 3.0: 120, 2.0: 67, 2.5: 8, version not stated: 4; CC0: 20 | biomed |
+
+Dropped before sampling: 7,321 arXiv abstracts with LaTeX (so maths and physics are under-represented), 3,006 too short. 12 cross-listed arXiv papers counted once; no exact or near duplicates were found among the kept items. One PMC article was missing from the NCBI bucket.
+
+| Split | Groups (documents) | Eligible passages | Why |
+|---|---|---|---|
+| Train | 1,922 (1,497 arXiv, 425 PMC) | 3,369 | random |
+| Validation | 399 (315 arXiv, 84 PMC) | 686 | random |
+| Test, sealed | 863 (713 arXiv, 150 PMC) | 1,382 | 412 random, 357 dated 2022, 94 econ |
+
+Sealed files (protocol `detector-v2-test-1`): `test/human.jsonl` SHA-256 `d371f7671e7f2e2e6976a528a3d069d05bb6da0a52cd6d094b97dfcf8676c48a`, `test/requests.jsonl` `901f1b3f1fe7bc44d364f52f5a67669ffc7b6c16fce9a6262bce725ca8405751`. No AI rows yet.
+
+What this means for the gate: with 0 false alarms the 95% upper bound is about 0.22% per passage and 0.35% per document, so a 1% gate is reachable with a few false alarms. Validation has only 686 human passages, so a 1% threshold rests on about 7 passages; that is a coarse choice.
+
+If Codex picks a different held-out family than `phi`, do it before any generation: delete the unopened `test/` folder and `splits.json`, change `SPLIT_CONFIG`, and run `split` again. The human split does not change.
+
 ## Gate before the detector goes on the site
 
 Measured on the sealed test set, per passage and per document:

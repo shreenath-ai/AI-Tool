@@ -26,7 +26,7 @@ An invite-only beta on a real website by **1 January 2027**, for international s
 
 | Area | Problem | Needed | Status |
 |---|---|---|---|
-| Detector data | Rights to human training text are not cleared (local research only) | Retrain on permitted text | Open: needs permitted data |
+| Detector data | Rights to human training text are not cleared (local research only) | Retrain on permitted text | Human data done: 3,184 CC0/CC BY items, splits and sealed test (see `docs/DETECTOR-PLAN.md`); AI text and non-native student text still needed |
 | Detector quality | Caught 2 of 39 AI texts | Improve and test on fresh data | Open |
 | Similarity | Exact matches of 12+ words only | Near-match and quote handling | Done (merge d844e95) |
 | Humanizer | Can change meaning unnoticed | Clear warnings | Done (PR #1) |
@@ -51,6 +51,7 @@ Codex is back from about 05:53 on 13 December. Before the detector, finish the r
 2. Similarity (Claude Code): done on 13 December. Every 3rd word changed is now found (97%) and neighbouring-word swaps (88%), with 0 false matches. Still missed: every 2nd word changed, reordered clauses, synonym-heavy paraphrase.
 3. Humanizer (Codex): 3 of 30 safe paraphrases still raise warnings. Study the causes on new examples, not by tuning against `tests/fixtures/preservation_seeded.jsonl`.
 4. Detector: follow the split in `docs/DETECTOR-PLAN.md`. Founder decisions listed there come first.
+   Claude Code (13 December): human data, licence manifest, de-duplication, splits, sealed test and `scripts/eval_detector.py` are done. Codex next: confirm the held-out generator family (`phi` proposed), then the generation runner writing the row format in `docs/DETECTOR-PLAN.md`.
 
 ## Who does what
 

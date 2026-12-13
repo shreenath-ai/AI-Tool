@@ -174,8 +174,27 @@ def _text_without(element, drop):
 
 
 def tidy_citations(text):
-    """Tidy what is left after citation markers are removed."""
+    """Tidy what is left after citation markers are removed (repeated until nothing changes)."""
+    for _ in range(4):
+        tidied = _tidy_once(text)
+        if tidied == text:
+            break
+        text = tidied
+    return text
+
+
+def _tidy_once(text):
     text = clean(text)
+    # "(e.g.,)" or "(;;, fig. 7)": only punctuation or a figure pointer left.
+    text = re.sub(r"\s*\((?:e\.g\.|i\.e\.|see|cf\.)?[,;\s]*\)", "", text)
+    text = re.sub(r"\(\s*[,;][^()]*\)", "", text)
+    # "(Figure)" or "(see Figures and)": figure or table pointers whose numbers were links.
+    text = re.sub(r"\s*\((?:\s*(?:see|supplementary|additional|file|figures?|figs?\.?|tables?|and|[,;]))+\s*\)", "",
+                  text, flags=re.I)
+    # Author names left behind when only the year was linked: "(Olsen et al.,)", "(Bao et al.,; Gay et al.,)".
+    text = re.sub(r"\s*[(\[][^()\[\]]*,\s*[)\]]", "", text)
+    # "(Sanford et al.)" or "(Aymard et al.; Faist et al.)": author-only citations without a year.
+    text = re.sub(r"\s*\((?:see |e\.g\.,? |reviewed in |review by )?[^()\d]*\bet al\.?(?:;[^()\d]*)?\)", "", text)
     for _ in range(2):
         text = re.sub(r"[\[(]\s*(?:[,;:–—\-]|and|\s)*[\])]", "", text)
     text = re.sub(r"\s+([,.;:)\]])", r"\1", text)

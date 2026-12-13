@@ -106,6 +106,17 @@ def test_pmc_paragraphs_licence_and_citations():
         None, "retracted_or_not_open_access")
 
 
+def test_citation_leftovers_are_removed():
+    assert dd.tidy_citations("spawn in spring (Olsen et al.,). Next (Bao et al.,; Gay et al.,), end [ , ] .") == \
+        "spawn in spring. Next, end."
+    assert dd.tidy_citations("as (Smith, 2010) showed") == "as (Smith, 2010) showed"
+    assert dd.tidy_citations("assessment (Sanford et al.) and (Aymard et al.; Faist et al.). Done") == "assessment and. Done"
+    assert dd.tidy_citations("(Smith et al., 2010)") == "(Smith et al., 2010)"
+    assert dd.tidy_citations("observed (Roby et al. ). Then (e.g.,), and coast (;;, fig. 7;;, fig. 8) end") == \
+        "observed. Then, and coast end"
+    assert dd.tidy_citations("of MLH1 (Figure). And (see Figures and). Keep (Table 2).") == "of MLH1. And. Keep (Table 2)."
+
+
 def test_deduplicate_exact_and_near():
     base = prose(1, 150)
     words = base.split()
