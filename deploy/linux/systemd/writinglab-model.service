@@ -1,0 +1,40 @@
+# Installed by deploy/linux/install.sh. Runs as the unprivileged writinglab account.
+[Unit]
+Description=Writing Lab local rewriting model (llama.cpp)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=writinglab
+Group=writinglab
+EnvironmentFile=/etc/writinglab/writinglab.env
+Environment=PYTHONDONTWRITEBYTECODE=1
+WorkingDirectory=/opt/writinglab
+ExecStart=/opt/llama.cpp/build/bin/llama-server -m /opt/writinglab/models/qwen2.5-1.5b-instruct-q4_k_m.gguf --host 127.0.0.1 --port 8081 -t ${WRITINGLAB_MODEL_THREADS} -c 4096 -ngl 0 --parallel 1 --api-key-file /var/lib/writinglab/model.key --log-disable
+MemoryMax=4G
+NoNewPrivileges=yes
+ProtectSystem=strict
+ReadWritePaths=/var/lib/writinglab
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+CapabilityBoundingSet=
+AmbientCapabilities=
+UMask=0077
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

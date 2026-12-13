@@ -1,0 +1,40 @@
+# Installed by deploy/linux/install.sh. Runs as the unprivileged writinglab account.
+[Unit]
+Description=Writing Lab job worker
+After=network-online.target writinglab-model.service
+Wants=network-online.target writinglab-model.service
+
+[Service]
+User=writinglab
+Group=writinglab
+EnvironmentFile=/etc/writinglab/writinglab.env
+Environment=PYTHONDONTWRITEBYTECODE=1
+WorkingDirectory=/opt/writinglab
+ExecStart=/opt/writinglab/.venv/bin/python -m writinglab.worker
+MemoryMax=3G
+NoNewPrivileges=yes
+ProtectSystem=strict
+ReadWritePaths=/var/lib/writinglab
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+CapabilityBoundingSet=
+AmbientCapabilities=
+UMask=0077
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

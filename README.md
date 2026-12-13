@@ -121,6 +121,8 @@ Limits use rlimits on Linux and a job object on Windows. All source fetches in o
 
 This is not a kernel sandbox: a flaw in Python or a parser library could still reach whatever the operating-system account can reach. On the hosted server, run the app under its own low-privilege account.
 
-## Deployment is not complete
+## Deployment
 
-Before a private remote beta: obtain a host, measure model capacity under load, provision HTTPS and secure cookies, configure allowed hosts, run the service under its own low-privilege account, review processor terms and privacy notices, test off-host recovery, validate the detector on cleared data, and complete independent revision quality review. No cash hosting or provider commitment has been made. Founder labour is excluded from all cash estimates.
+[`deploy/linux/`](deploy/linux/README.md) installs the app on an Ubuntu server: HTTPS through Caddy, secure cookies, an exact allowed-host list, and each service under its own low-privilege `writinglab` account with systemd restrictions. The app refuses to start when it may serve a public host name without secure cookies. Owner setup stays local-only (use an SSH tunnel).
+
+Still needed before a private remote beta: a server and host name, model capacity measured under load, processor terms and privacy notices reviewed, off-host recovery tested, the detector validated on cleared data, and independent revision quality review. No cash hosting or provider commitment has been made. Founder labour is excluded from all cash estimates.

@@ -51,7 +51,7 @@ Final local automated result: **61 passed**, with one dependency deprecation war
 2. Rewriting quality review over at least the agreed fixture set; long-request latency and RAM measurement; concurrent/queued behaviour.
 3. Parser and fetcher run in a separate limited process (memory, CPU, wall clock, no database, environment or child processes; network blocked for parsing). Still needed: a dedicated low-privilege service account on the host; a kernel-level sandbox is not in place.
 4. Real search credentials, provider processing terms and source-discovery recall measurements. No paid key is configured.
-5. Live hosting, HTTPS, secure-cookie deployment config, off-host encrypted backup and operational ownership.
+5. Live hosting and a host name, off-host encrypted backup and operational ownership. The deployment kit (`deploy/linux/`) covers HTTPS, secure cookies, allowed hosts and a low-privilege service account; it is tested in a local Ubuntu 24.04 system, not yet on the real server.
 6. Privacy/retention notices reviewed for the actual startup operator and deployment environment.
 
 No Turnitin access, integration, university licence, commercial hosting account, paid generation service, or guaranteed external-detector outcome is assumed.

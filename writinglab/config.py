@@ -9,6 +9,20 @@ MAX_WORDS = 5000
 RETENTION_DAYS = 7
 LLAMA_URL = os.environ.get("WRITINGLAB_LLAMA_URL", "http://127.0.0.1:8081")
 SECURE_COOKIE = os.environ.get("WRITINGLAB_SECURE_COOKIE", "0") == "1"
+LOCAL_HOSTS = ("127.0.0.1", "localhost", "testserver", "::1")
+ALLOWED_HOSTS = [h.strip() for h in os.environ.get("WRITINGLAB_ALLOWED_HOSTS", ",".join(LOCAL_HOSTS[:3])).split(",") if h.strip()]
+
+def check_deployment(hosts=None, secure=None):
+    """Refuse settings that would serve real users over plain HTTP or from any host name."""
+    hosts = ALLOWED_HOSTS if hosts is None else hosts
+    secure = SECURE_COOKIE if secure is None else secure
+    if not hosts:
+        raise RuntimeError("WRITINGLAB_ALLOWED_HOSTS is empty.")
+    if any("*" in h for h in hosts):
+        raise RuntimeError("WRITINGLAB_ALLOWED_HOSTS must list exact host names, without wildcards.")
+    public = [h for h in hosts if h not in LOCAL_HOSTS]
+    if public and not secure:
+        raise RuntimeError("Set WRITINGLAB_SECURE_COOKIE=1 and serve over HTTPS before allowing " + ", ".join(public) + ".")
 
 def prepare():
     for path in (DATA, DATA / "files", MODELS):
