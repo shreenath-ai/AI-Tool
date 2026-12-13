@@ -30,10 +30,10 @@ An invite-only beta on a real website by **1 January 2027**, for international s
 | Detector quality | Caught 2 of 39 AI texts | Improve and test on fresh data | Open |
 | Similarity | Exact matches of 12+ words only | Near-match and quote handling | Done (merge d844e95) |
 | Humanizer | Can change meaning unnoticed | Clear warnings | Done (PR #1) |
-| Hosting | Loopback only | HTTPS server, secure cookies, allowed hosts | Open: needs the server account |
+| Hosting | Loopback only | HTTPS server, secure cookies, allowed hosts | Kit done and tested in a local Ubuntu 24.04 system (`deploy/linux/`); needs the server and a host name |
 | Safety | Parser and URL fetcher not isolated, no parser memory limit | Fix before outside uploads | Done (PR #3); low-privilege service account still needed on the host |
 | Privacy | No privacy notice | Write it; review provider terms | Draft done (PR #2, #4); founder decisions in `docs/PILOT-PRIVACY.md` |
-| Recovery and capacity | Untested | Test off-host recovery and load | Open |
+| Recovery and capacity | Untested | Test off-host recovery and load | Off-server copy and restore drill pass locally; one revision ≈ 12 s on 2 CPUs; many students at once untested |
 
 ## Dates
 
@@ -42,6 +42,15 @@ An invite-only beta on a real website by **1 January 2027**, for international s
 - 27-31 December: student testing, fixes, privacy notice
 
 Hosting choice (proposed): Oracle Cloud Always Free Arm server (2 OCPU, 12 GB, untested with this app). The founder creates the account. Backup: founder's PC with a Cloudflare quick tunnel.
+
+## Next (agreed with the founder on 13 December)
+
+Codex is back from about 05:53 on 13 December. Before the detector, finish the remaining Humanizer and similarity work, then start the detector together using `docs/DETECTOR-PLAN.md`.
+
+1. Codex: review the latest merges into `eval/pilot-fixtures` (hosting kit, Humanizer sentence-opener fix, detector plan) and report problems before building on them.
+2. Similarity (Claude Code): close copies are missed when every 2nd or 3rd word is changed or neighbouring words are swapped (0% found; every 4th word is still found, 98%). Keep 0 false matches on `scripts/eval_similarity.py`.
+3. Humanizer (Codex): 3 of 30 safe paraphrases still raise warnings. Study the causes on new examples, not by tuning against `tests/fixtures/preservation_seeded.jsonl`.
+4. Detector: follow the split in `docs/DETECTOR-PLAN.md`. Founder decisions listed there come first.
 
 ## Who does what
 
