@@ -14,7 +14,7 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 from pydantic import BaseModel, Field
 from . import __version__
 from . import db
-from .config import ROOT, DATA, MODELS, MAX_BYTES, SECURE_COOKIE
+from .config import ROOT, DATA, MODELS, MAX_BYTES, SECURE_COOKIE, ALLOWED_HOSTS, check_deployment
 from .text import sha, tokens
 from .sources import query_candidates
 
@@ -22,11 +22,12 @@ passwords = PasswordHasher()
 
 @asynccontextmanager
 async def lifespan(app):
+    check_deployment()
     db.init()
     yield
 
 app = FastAPI(title="Writing Lab", version=__version__, lifespan=lifespan)
-app.add_middleware(TrustedHostMiddleware, allowed_hosts=__import__('os').environ.get('WRITINGLAB_ALLOWED_HOSTS', '127.0.0.1,localhost,testserver').split(','))
+app.add_middleware(TrustedHostMiddleware, allowed_hosts=ALLOWED_HOSTS)
 app.mount("/static", StaticFiles(directory=ROOT / "static"), name="static")
 
 @app.middleware("http")

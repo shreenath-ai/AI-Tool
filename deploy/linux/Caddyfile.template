@@ -1,0 +1,14 @@
+# Managed by deploy/linux/install.sh; __DOMAIN__ is replaced at install time.
+# Caddy obtains and renews the HTTPS certificate itself (Let's Encrypt, free).
+# No access log is configured, so visitors' addresses and paths are not written to disk.
+__DOMAIN__ {
+	encode zstd gzip
+	request_body {
+		max_size 11MB
+	}
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		-Server
+	}
+	reverse_proxy 127.0.0.1:8765
+}
