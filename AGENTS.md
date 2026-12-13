@@ -1,6 +1,6 @@
 # Writing Lab: shared plan for coding agents
 
-Read this with `README.md` and `docs/STATUS.md`. Plan agreed or proposed as of 13 December 2026.
+Read this with `README.md` and `docs/STATUS.md`. Plan agreed or proposed as of 13 December 2026; status updated the same day.
 
 ## Goal
 
@@ -24,16 +24,16 @@ An invite-only beta on a real website by **1 January 2027**, for international s
 
 ## Launch blockers
 
-| Area | Problem | Needed |
-|---|---|---|
-| Detector data | Rights to human training text are not cleared (local research only) | Retrain on permitted text |
-| Detector quality | Caught 2 of 39 AI texts | Improve and test on fresh data |
-| Similarity | Exact matches of 12+ words only | Near-match and quote handling |
-| Humanizer | Can change meaning unnoticed | Clear warnings |
-| Hosting | Loopback only | HTTPS server, secure cookies, allowed hosts |
-| Safety | Parser and URL fetcher not isolated, no parser memory limit | Fix before outside uploads |
-| Privacy | No privacy notice | Write it; review provider terms |
-| Recovery and capacity | Untested | Test off-host recovery and load |
+| Area | Problem | Needed | Status |
+|---|---|---|---|
+| Detector data | Rights to human training text are not cleared (local research only) | Retrain on permitted text | Open: needs permitted data |
+| Detector quality | Caught 2 of 39 AI texts | Improve and test on fresh data | Open |
+| Similarity | Exact matches of 12+ words only | Near-match and quote handling | Done (merge d844e95) |
+| Humanizer | Can change meaning unnoticed | Clear warnings | Done (PR #1) |
+| Hosting | Loopback only | HTTPS server, secure cookies, allowed hosts | Open: needs the server account |
+| Safety | Parser and URL fetcher not isolated, no parser memory limit | Fix before outside uploads | Done (PR #3); low-privilege service account still needed on the host |
+| Privacy | No privacy notice | Write it; review provider terms | Draft done (PR #2, #4); founder decisions in `docs/PILOT-PRIVACY.md` |
+| Recovery and capacity | Untested | Test off-host recovery and load | Open |
 
 ## Dates
 
@@ -43,13 +43,15 @@ An invite-only beta on a real website by **1 January 2027**, for international s
 
 Hosting choice (proposed): Oracle Cloud Always Free Arm server (2 OCPU, 12 GB, untested with this app). The founder creates the account. Backup: founder's PC with a Cloudflare quick tunnel.
 
-## Who does what (proposed)
+## Who does what
 
-| Claude Code | Codex |
+From 13 December, Claude Code also covers Codex's areas while Codex is out of usage limits (founder's decision). When Codex returns, it should start from the latest `eval/pilot-fixtures`.
+
+| Claude Code | Codex (paused) |
 |---|---|
-| Security fixes | Humanizer warnings |
+| Security fixes | Humanizer warnings (done) |
 | Near-match and quote-aware similarity | Page design and wording (`static/`) |
-| Hosting setup | Privacy notice draft |
+| Hosting setup | Privacy notice draft (done) |
 | Detector retraining, once permitted data exists | |
 
 Proposed extra, not yet confirmed by the founder: a downloadable record of the edits a student accepted.
@@ -68,3 +70,5 @@ Proposed extra, not yet confirmed by the founder: a downloadable record of the e
 .\.venv\Scripts\python.exe scripts\eval_similarity.py
 node --check static\app.js
 ```
+
+CI also runs the offline browser test (`node tests/pilot-ui.cjs`, needs Playwright; set `CHROME_PATH` to use an installed Chrome).
