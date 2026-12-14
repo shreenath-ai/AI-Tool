@@ -107,8 +107,6 @@ WRITINGLAB_MODELS=$APP/models
 WRITINGLAB_ALLOWED_HOSTS=$HOSTS
 WRITINGLAB_SECURE_COOKIE=1
 WRITINGLAB_MODEL_THREADS=$THREADS
-# Accounts allowed, owner included (default 3). Raise for student testing, within docs/CAPACITY.md.
-# WRITINGLAB_MAX_ACCOUNTS=3
 # Web search stays off until the provider's terms are reviewed (docs/PILOT-PRIVACY.md).
 # TAVILY_API_KEY=
 ENV

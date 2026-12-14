@@ -104,7 +104,3 @@ sudo systemctl status writinglab-web writinglab-worker writinglab-model caddy
 sudo journalctl -u writinglab-worker --since "1 hour ago"
 sudo systemctl restart writinglab-web writinglab-worker
 ```
-
-## How many students can sign up
-
-The app allows **3 accounts** (owner included) unless you set `WRITINGLAB_MAX_ACCOUNTS` in `/etc/writinglab/writinglab.env`, for example `WRITINGLAB_MAX_ACCOUNTS=25`, then `sudo systemctl restart writinglab-web`. Each invite code works once and expires after 24 hours. Raise the number only as far as the capacity check (`docs/CAPACITY.md`) supports.

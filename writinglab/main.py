@@ -13,7 +13,7 @@ from fastapi.staticfiles import StaticFiles
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 from pydantic import BaseModel, Field
 from . import __version__
-from . import config, db
+from . import db
 from .config import ROOT, DATA, MODELS, MAX_BYTES, SECURE_COOKIE, ALLOWED_HOSTS, check_deployment
 from .text import sha, tokens
 from .sources import query_candidates
@@ -162,8 +162,8 @@ def invite(request: Request):
         raise HTTPException(403, "Only the owner can issue invites.")
     code = secrets.token_urlsafe(24)
     with db.connection() as con:
-        if con.execute("SELECT count(*) FROM users").fetchone()[0] >= config.MAX_ACCOUNTS:
-            raise HTTPException(409, f"Pilot is limited to {config.MAX_ACCOUNTS} accounts.")
+        if con.execute("SELECT count(*) FROM users").fetchone()[0] >= 3:
+            raise HTTPException(409, "Pilot is limited to three accounts.")
         con.execute("INSERT INTO invites VALUES(?,?,0)", (sha(code), time.time() + 86400))
     return {"invite": code, "expires_in_hours": 24}
 
@@ -172,7 +172,7 @@ def register(body: Login):
     with db.connection() as con:
         con.execute("BEGIN IMMEDIATE")
         invite = con.execute("SELECT * FROM invites WHERE token=? AND used=0 AND expires>?", (sha(body.invite), time.time())).fetchone()
-        if not invite or con.execute("SELECT count(*) FROM users").fetchone()[0] >= config.MAX_ACCOUNTS:
+        if not invite or con.execute("SELECT count(*) FROM users").fetchone()[0] >= 3:
             raise HTTPException(403, "Invite invalid, expired or pilot full.")
         if con.execute("SELECT 1 FROM users WHERE name=?", (body.name,)).fetchone():
             raise HTTPException(409, "Name already taken.")
