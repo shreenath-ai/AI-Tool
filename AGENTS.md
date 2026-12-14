@@ -33,7 +33,7 @@ An invite-only beta on a real website by **1 January 2027**, for international s
 | Hosting | Loopback only | HTTPS server, secure cookies, allowed hosts | Kit done and tested in a local Ubuntu 24.04 system (`deploy/linux/`); needs the server and a host name |
 | Safety | Parser and URL fetcher not isolated, no parser memory limit | Fix before outside uploads | Done (PR #3); low-privilege service account still needed on the host |
 | Privacy | No privacy notice | Write it; review provider terms | Draft done (PR #2, #4); founder decisions in `docs/PILOT-PRIVACY.md` |
-| Recovery and capacity | Untested | Test off-host recovery and load | Off-server copy and restore drill pass locally; one revision ≈ 12 s on 2 CPUs; many students at once untested |
+| Recovery and capacity | Untested | Test off-host recovery and load | Off-server copy and restore drill pass locally. Load test (`scripts/load_test.py`, `docs/CAPACITY.md`): 1–20 students at once on 2 CPUs, 0 failures; jobs run one at a time, so 20 at once wait 8–12 min on a busy PC (about 6 min expected on a quiet server). Account limit now set by `WRITINGLAB_MAX_ACCOUNTS` (default 3: founder must raise it); queued jobs show "N jobs ahead of yours". Still to do: re-run on the real server |
 
 ## Dates
 

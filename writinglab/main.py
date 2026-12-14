@@ -14,7 +14,7 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 from pydantic import BaseModel, Field
 from . import __version__
 from . import db
-from .config import ROOT, DATA, MODELS, MAX_BYTES, SECURE_COOKIE, ALLOWED_HOSTS, check_deployment
+from .config import ROOT, DATA, MODELS, MAX_BYTES, MAX_ACCOUNTS, SECURE_COOKIE, ALLOWED_HOSTS, check_deployment
 from .text import sha, tokens
 from .sources import query_candidates
 
@@ -162,8 +162,8 @@ def invite(request: Request):
         raise HTTPException(403, "Only the owner can issue invites.")
     code = secrets.token_urlsafe(24)
     with db.connection() as con:
-        if con.execute("SELECT count(*) FROM users").fetchone()[0] >= 3:
-            raise HTTPException(409, "Pilot is limited to three accounts.")
+        if con.execute("SELECT count(*) FROM users").fetchone()[0] >= MAX_ACCOUNTS:
+            raise HTTPException(409, f"Pilot is limited to {MAX_ACCOUNTS} accounts.")
         con.execute("INSERT INTO invites VALUES(?,?,0)", (sha(code), time.time() + 86400))
     return {"invite": code, "expires_in_hours": 24}
 
@@ -172,7 +172,7 @@ def register(body: Login):
     with db.connection() as con:
         con.execute("BEGIN IMMEDIATE")
         invite = con.execute("SELECT * FROM invites WHERE token=? AND used=0 AND expires>?", (sha(body.invite), time.time())).fetchone()
-        if not invite or con.execute("SELECT count(*) FROM users").fetchone()[0] >= 3:
+        if not invite or con.execute("SELECT count(*) FROM users").fetchone()[0] >= MAX_ACCOUNTS:
             raise HTTPException(403, "Invite invalid, expired or pilot full.")
         if con.execute("SELECT 1 FROM users WHERE name=?", (body.name,)).fetchone():
             raise HTTPException(409, "Name already taken.")
@@ -365,20 +365,29 @@ def accept(job_id: str, body: Acceptance, request: Request):
         db.audit(con, account["id"], "accept_revision", version)
     return {"version_id": version}
 
+def queue_place(con, job):
+    """Tell a waiting student how many jobs run before theirs. The worker takes jobs oldest first."""
+    if job["state"] != "queued":
+        return job
+    ahead = con.execute("SELECT count(*) FROM jobs WHERE (state='running') OR (state='queued' AND cancel=0 AND created<?)", (job["created"],)).fetchone()[0]
+    job["jobs_ahead"] = ahead
+    job["stage"] = "Waiting: the server is busy, " + (f"{ahead} job ahead of yours" if ahead == 1 else f"{ahead} jobs ahead of yours") if ahead else "Starting soon"
+    return job
+
 @app.get("/api/jobs")
 def jobs(request: Request):
     account = user(request)
     with db.connection() as con:
-        return [dict(r) for r in con.execute("SELECT id,version,kind,state,stage,created,attempts,error FROM jobs WHERE owner=? ORDER BY created DESC LIMIT 50", (account["id"],))]
+        return [queue_place(con, dict(r)) for r in con.execute("SELECT id,version,kind,state,stage,created,attempts,error FROM jobs WHERE owner=? ORDER BY created DESC LIMIT 50", (account["id"],))]
 
 @app.get("/api/jobs/{job_id}")
 def job_detail(job_id: str, request: Request):
     account = user(request)
     with db.connection() as con:
         row = con.execute("SELECT * FROM jobs WHERE id=? AND owner=?", (job_id, account["id"])).fetchone()
-    if not row:
-        raise HTTPException(404, "Job not found.")
-    out = dict(row)
+        if not row:
+            raise HTTPException(404, "Job not found.")
+        out = queue_place(con, dict(row))
     out["result"] = json.loads(out["result"]) if out["result"] else None
     out["config"] = json.loads(out["config"])
     return out

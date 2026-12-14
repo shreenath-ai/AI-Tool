@@ -91,9 +91,10 @@ Do not rerun training to select better results on an already-used test set. Pres
 node --check static\app.js
 .\.venv\Scripts\python.exe scripts\benchmark_rewriter.py
 .\.venv\Scripts\python.exe scripts\smoke_live.py
+.\.venv\Scripts\python.exe scripts\load_test.py --students 1 5 10 20
 ```
 
-Unit/integration tests use temporary databases and explicit model doubles only where stated. `smoke_live.py` exercises the real model and durable worker through HTTP, using a separate synthetic QA account/database on port 8766. It does not create an account in the owner's port-8765 app. QA credentials are disposable, hardcoded test fixtures and must never be reused for a real deployment. It leaves its QA services running for browser inspection; their PIDs are in `runtime/qa/services.json`.
+Unit/integration tests use temporary databases and explicit model doubles only where stated. `smoke_live.py` exercises the real model and durable worker through HTTP, using a separate synthetic QA account/database on port 8766. It does not create an account in the owner's port-8765 app. QA credentials are disposable, hardcoded test fixtures and must never be reused for a real deployment. It leaves its QA services running for browser inspection; their PIDs are in `runtime/qa/services.json`. `load_test.py` starts its own QA app, worker and model (ports 8766 and 8769), simulates many students at once and stops them again; results are in [docs/CAPACITY.md](docs/CAPACITY.md).
 
 Stop only the synthetic QA services with `.\stop.ps1 -QA`. This leaves the owner's app running.
 
@@ -125,4 +126,6 @@ This is not a kernel sandbox: a flaw in Python or a parser library could still r
 
 [`deploy/linux/`](deploy/linux/README.md) installs the app on an Ubuntu server: HTTPS through Caddy, secure cookies, an exact allowed-host list, and each service under its own low-privilege `writinglab` account with systemd restrictions. The app refuses to start when it may serve a public host name without secure cookies. Owner setup stays local-only (use an SSH tunnel).
 
-Still needed before a private remote beta: a server and host name, model capacity measured under load, processor terms and privacy notices reviewed, off-host recovery tested, the detector validated on cleared data, and independent revision quality review. No cash hosting or provider commitment has been made. Founder labour is excluded from all cash estimates.
+Accounts are limited to three (owner included) unless `WRITINGLAB_MAX_ACCOUNTS` is set; set it for the student beta.
+
+Still needed before a private remote beta: a server and host name, the load test re-run on that server (local results: [docs/CAPACITY.md](docs/CAPACITY.md)), processor terms and privacy notices reviewed, off-host recovery tested, the detector validated on cleared data, and independent revision quality review. No cash hosting or provider commitment has been made. Founder labour is excluded from all cash estimates.
