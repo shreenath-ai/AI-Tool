@@ -21,7 +21,17 @@ The current detector found 2 of 39 AI-written test documents, and the rights to 
 | Human, academic | arXiv abstracts submitted **before 30 Nov 2022** (before ChatGPT) | CC0 (arXiv metadata) | Official bulk metadata. Keep the arXiv ID for each item. |
 | Human, longer academic prose | PubMed Central Open Access, commercial-use packages only (`comm_use`): CC0, CC BY, CC BY-SA, CC BY-ND | Per article | Keep each article's licence and citation; keep only paragraphs from articles published before 30 Nov 2022. |
 | AI, same topics | Abstracts and paragraphs written by open-weight models from the **title** of each human item (and a "polish this text" variant) | Model licence (Qwen: Apache-2.0) | Paired by topic, so the model can't just learn subjects. Generated locally, for free. |
-| Human, non-native student English | No clearly permitted corpus found yet (PERSUADE and ELLIPSE appear to be non-commercial) | — | **Founder:** accept a non-commercial corpus for evaluation only, or collect writing with explicit, separate consent. Needed to measure false alarms on our actual users. |
+| Human, non-native student English | Writing collected from students with explicit, separate consent (**founder decision, 14 December**). No non-commercial corpus. | Consent form | See "Collecting student writing" below. Needed to measure false alarms on our actual users. |
+
+### Collecting student writing (founder decision, 14 December)
+
+- **Separate from the app.** Students opt in on a separate consent form. Normal uploads are never used, and the app never asks for consent to reuse them.
+- **Evaluation only.** This text measures false alarms. It is never used for training or for choosing a threshold, so it stays a fresh test.
+- **Only writing done without AI help**, and written before the student used any AI tool on it. The form asks the student to confirm this. Text the student is unsure about is left out.
+- **The form says:** what the text is used for, who can see it, how long it is kept, that it can be withdrawn at any time before the final report, and that names and other personal details are removed before use.
+- **How much.** At least 300 documents: with 0 false alarms the 95% upper bound is then just under 1%. More documents allow a fair comparison with native academic text.
+- Store it outside the repository, like `datasets/`, with a consent record per document and no names.
+- The detector does not ship until this measurement exists (see the gate below).
 
 Proprietary chat models (ChatGPT, Claude, Gemini) are what students mostly use. Their free tiers have terms that may restrict this use. **Founder decision (14 December): open-weight models only.** No proprietary chat-model output is generated or used. So results on ChatGPT, Claude and Gemini text are unknown, and the detector page must say so in plain words next to the "experimental" label.
 
