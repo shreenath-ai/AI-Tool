@@ -540,6 +540,9 @@ def verify_sealed(root):
     for name, expected in manifest["files"].items():
         if not (test / name).exists() or file_sha(test / name) != expected:
             raise SealedError(f"Sealed file test/{name} is missing or changed")
+    recorded = manifest.get("splits_sha256")
+    if recorded and file_sha(Path(root) / "splits.json") != recorded:
+        raise SealedError("splits.json differs from the split assignment recorded when the test was sealed")
     allowed = set(manifest["files"]) | {"MANIFEST.json", "OPENED.json"}
     extra = sorted(p.name for p in test.iterdir() if p.name not in allowed)
     if extra:
@@ -729,6 +732,9 @@ def load_split(root, name):
     data = splits_of(root)
     splits, config = data["groups"], data["config"]
     rows = read_jsonl(root / name / "human.jsonl")
+    for row in rows:
+        if splits.get(row["group"], {}).get("split") != name:
+            raise ValueError(f"{name}/human.jsonl: row {row['id']} is not assigned to {name}")
     for path in sorted((root / "generated" / name).glob("*.jsonl")):
         for row in read_jsonl(path):
             split = route_generated(row, splits, config)
@@ -745,25 +751,27 @@ def generation_requests(root, name):
     return read_jsonl(Path(root) / name / "requests.jsonl")
 
 
-def open_sealed_test(root, model_fingerprint, threshold, now=None):
-    """Open the sealed test once for one frozen model and threshold.
+def open_sealed_test(root, model_fingerprint, threshold, now=None, binding=None):
+    """Open the sealed test once for one frozen model, threshold and evaluation setup.
 
-    A repeat with exactly the same model and threshold is allowed (it reproduces the same numbers);
-    anything else is refused.
+    `binding` holds anything else that must not change between runs (evaluation code, target, consent
+    snapshot). A repeat with exactly the same record is allowed (it reproduces the same numbers);
+    anything else is refused. Call this only after every preflight check has passed.
     """
     root = Path(root)
     manifest = verify_sealed(root)
     opened = root / "test" / "OPENED.json"
-    record = {"model_fingerprint": model_fingerprint, "threshold": threshold}
-    if opened.exists():
-        previous = json.loads(opened.read_text(encoding="utf-8"))
-        if {k: previous.get(k) for k in record} != record:
-            raise SealedError("The test set was already opened for another model or threshold. "
-                              "It is used up: build a new test set for a new model.")
-    else:
-        opened.write_text(json.dumps({**record, "opened_at": now or _now(), "protocol": manifest["protocol"]},
-                                     indent=1), encoding="utf-8", newline="\n")
+    record = {"model_fingerprint": model_fingerprint, "threshold": threshold, **(binding or {})}
+    try:
+        # Exclusive create: two runs at once cannot both write the marker.
+        with opened.open("x", encoding="utf-8", newline="\n") as f:
+            f.write(json.dumps({**record, "opened_at": now or _now(), "protocol": manifest["protocol"]}, indent=1))
         os.chmod(opened, stat.S_IREAD)
+    except FileExistsError:
+        previous = json.loads(opened.read_text(encoding="utf-8"))
+        if {k: previous.get(k) for k in record} != record or set(previous) - set(record) - {"opened_at", "protocol"}:
+            raise SealedError("The test set was already opened for another model, threshold or evaluation setup. "
+                              "It is used up: build a new test set for a new model.") from None
     rows = []
     for name in sorted(manifest["files"]):
         if name == "human.jsonl" or name.startswith(("ai-", "students-", "human-")):

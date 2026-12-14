@@ -356,8 +356,10 @@ def test_report_compares_students_with_academic_text():
         {**item(0, [0.9], source="student"), "tools": "grammar", "written": "2023_or_later"},
         {**item(0, [0.1], source="student"), "tools": "none", "written": "before_2022-12"}]
     report = dm.evaluate(items, 0.5)
-    assert report["gate"]["students_measured"]
+    assert not report["gate"]["students_measured"] and report["gate"]["student_documents"] == 2  # plan needs 300
     assert report["gate"]["student_vs_academic_documents"]["student"]["count"] == 1
+    many = [{**item(0, [0.1], source="student"), "tools": "none", "written": "2023_or_later"}] * dm.MIN_STUDENT_DOCUMENTS
+    assert dm.evaluate(items[:5] + many, 0.5)["gate"]["students_measured"]
     assert report["students_by_tools"]["grammar"]["documents"]["count"] == 1
     assert not dm.evaluate([item(0, [0.1])], 0.5)["gate"]["students_measured"]
 
@@ -410,3 +412,65 @@ def test_all_human_training_weights_balance_classes():
     assert sum(1 for _, label, _ in items if label == 1) == 2  # one long AI text, two passages sharing its weight
     with pytest.raises(ValueError):
         list(tr.weighted_passages(rows[:3]))
+
+
+def test_score_rows_refuses_missing_scores():
+    rows = [{"id": "h", "group": "g", "label": 0, "text": prose(4, 120)}]
+    with pytest.raises(ValueError, match="returned 0 scores"):
+        dm.score_rows(rows, lambda texts: [])
+
+
+def test_every_subgroup_must_meet_the_target():
+    good = [item(0, [0.1]) for _ in range(300)]
+    bad = [item(0, [0.9], source="persuade") for _ in range(2)] + [item(0, [0.1], source="persuade") for _ in range(8)]
+    report = dm.evaluate(good + bad, 0.5)
+    assert report["gate"]["false_alarm_point_estimate_ok"]  # 2 of 310 overall is under 1%
+    assert not report["gate"]["every_subgroup_point_estimate_ok"]  # but 2 of 10 PERSUADE essays is not
+    assert report["gate"]["subgroup_documents"]["source:persuade"]["count"] == 2
+
+
+def test_changed_split_assignment_is_detected(sealed):
+    root, _, _ = sealed
+    path = root / "splits.json"
+    os.chmod(path, stat.S_IWRITE | stat.S_IREAD)
+    path.write_text(path.read_text(encoding="utf-8") + " ", encoding="utf-8")
+    with pytest.raises(dd.SealedError, match="splits.json"):
+        dd.verify_sealed(root)
+
+
+def test_human_rows_must_belong_to_their_split(sealed):
+    root, _, _ = sealed
+    train = root / "train" / "human.jsonl"
+    test_row = dd.read_jsonl(root / "test" / "human.jsonl")[0]
+    os.chmod(train, stat.S_IWRITE | stat.S_IREAD)
+    train.write_text(train.read_text(encoding="utf-8") + dd.jsonl_text([test_row]), encoding="utf-8", newline="\n")
+    with pytest.raises(ValueError, match="not assigned to train"):
+        dd.load_split(root, "train")
+
+
+def test_opening_is_bound_to_the_evaluation_setup(sealed):
+    root, _, _ = sealed
+    dd.open_sealed_test(root, "model-a", 0.9, binding={"code_fingerprint": "c1", "target": 0.01})
+    dd.open_sealed_test(root, "model-a", 0.9, binding={"code_fingerprint": "c1", "target": 0.01})
+    with pytest.raises(dd.SealedError):
+        dd.open_sealed_test(root, "model-a", 0.9, binding={"code_fingerprint": "c2", "target": 0.01})
+    with pytest.raises(dd.SealedError):
+        dd.open_sealed_test(root, "model-a", 0.9)  # dropping part of the setup is refused too
+
+
+class BrokenScorer:
+    def __init__(self, folder):
+        raise RuntimeError("model files missing")
+
+
+def test_failed_preflight_does_not_use_up_the_test(sealed):
+    root, _, _ = sealed
+    sys.path.insert(0, str(ROOT / "scripts"))
+    import eval_detector
+    model = root / "model"
+    model.mkdir()
+    (model / "manifest.json").write_text(json.dumps({"passage_threshold": 0.5}), encoding="utf-8")
+    with pytest.raises(RuntimeError):
+        eval_detector.main(["--data", str(root), "--model", str(model), "--scorer", f"{__name__}:BrokenScorer",
+                            "--split", "test", "--final"])
+    assert not (root / "test" / "OPENED.json").exists()

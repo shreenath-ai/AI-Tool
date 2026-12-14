@@ -31,6 +31,9 @@ def interval_95(k, n):
     return [low, high]
 
 
+MIN_STUDENT_DOCUMENTS = 300
+
+
 def score_rows(rows, score, batch=256):
     """Attach passage scores to each row. score(list_of_texts) -> list of floats in [0, 1]."""
     scored, queue = [], []
@@ -43,7 +46,9 @@ def score_rows(rows, score, batch=256):
         queue.extend((item, t) for t in texts)
     for start in range(0, len(queue), batch):
         part = queue[start:start + batch]
-        values = score([t for _, t in part])
+        values = list(score([t for _, t in part]))
+        if len(values) != len(part):
+            raise ValueError(f"The scorer returned {len(values)} scores for {len(part)} passages")
         for (item, _), value in zip(part, values):
             value = float(value)
             if not 0 <= value <= 1:
@@ -124,10 +129,21 @@ def evaluate(scored, threshold, target=0.01):
         "counts": {"human_documents": len(human), "ai_documents": len(ai)},
     }
     p, d = false_alarms["passages"], false_alarms["documents"]
+    subgroups = {f"source:{k}": v["documents"] for k, v in report["human_by_source"].items()}
+    persuade_rows = [i for i in human if i["source"] == "persuade"]
+    if persuade_rows:
+        subgroups["persuade:learner"] = summarise([i for i in persuade_rows if i.get("ell") == "yes"], threshold)["documents"]
+        subgroups["persuade:non_learner"] = summarise([i for i in persuade_rows if i.get("ell") != "yes"], threshold)["documents"]
     report["gate"] = {
         "false_alarm_point_estimate_ok": bool(p["n"] and d["n"] and p["rate"] <= target and d["rate"] <= target),
         "false_alarm_upper_95_ok": bool(p["n"] and d["n"] and p["upper_95"] <= target and d["upper_95"] <= target),
+        # The pooled rate can hide one group that is much worse, so every group must also meet the target.
+        "every_subgroup_point_estimate_ok": all(v["n"] == 0 or v["rate"] <= target for v in subgroups.values()),
+        "subgroup_documents": subgroups,
     }
+    report["ai_groups"] = len({i.get("group") for i in ai})
+    report["interval_note"] = ("Intervals treat documents as independent. AI variants of one topic share a source, "
+                               "so pooled AI intervals are optimistic; read recall per family and variant.")
     persuade = [i for i in human if i["source"] == "persuade"]
     if persuade:
         report["gate"]["persuade_learner_vs_non_learner_documents"] = {
@@ -138,7 +154,9 @@ def evaluate(scored, threshold, target=0.01):
     academic = [i for i in human if i["source"] not in ("student", "persuade")]
     if students:
         ps, pa = summarise(students, threshold)["documents"], summarise(academic, threshold)["documents"]
-        report["gate"]["students_measured"] = True
+        # The plan asks for at least 300 consented student documents before the gate counts as measured.
+        report["gate"]["students_measured"] = ps["n"] >= MIN_STUDENT_DOCUMENTS
+        report["gate"]["student_documents"] = ps["n"]
         report["gate"]["student_vs_academic_documents"] = {"student": ps, "academic": pa}
         report["gate"]["note"] = ("If the student false-alarm rate is clearly higher than for academic text, "
                                   "the detector does not ship (docs/DETECTOR-PLAN.md).")
