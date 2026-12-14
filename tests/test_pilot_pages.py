@@ -36,3 +36,13 @@ def test_pilot_notice_before_login(client):
     for url in home.resources + notice.resources:
         assert url.startswith("/static/")
         assert client.get(url).status_code == 200
+
+
+def test_detector_says_results_on_proprietary_models_are_unknown():
+    from pathlib import Path
+    root = Path(__file__).resolve().parents[1] / "static"
+    page = (root / "index.html").read_text(encoding="utf-8")
+    script = (root / "app.js").read_text(encoding="utf-8")
+    assert page.count("ChatGPT, Claude and Gemini text are unknown") == 1
+    assert "ChatGPT, Claude or Gemini" in page
+    assert "ChatGPT, Claude and Gemini text are unknown" in script

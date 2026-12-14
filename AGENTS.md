@@ -10,6 +10,8 @@ An invite-only beta on a real website by **1 January 2027**, for international s
 
 - All three tools ship: **AI detector, similarity check, humanizer**. Do not drop or hide one.
 - **Free only.** No paid server, API or service. Keep pay-as-you-go disabled everywhere.
+- **Detector: open-weight models only** (14 December). No ChatGPT, Claude or Gemini output in training or testing. The detector page must say its results on those models are unknown.
+- **Detector: student English for false alarms** (14 December): PERSUADE 2.0 essays (CC BY 4.0; 1,330 by English learners, 1,330 not) are sealed in the test set now, and writing from our own students will be collected with explicit, separate consent (at least 300 documents). Evaluation only, never training. See `docs/DETECTOR-PLAN.md`.
 
 ## Rules
 
@@ -26,7 +28,7 @@ An invite-only beta on a real website by **1 January 2027**, for international s
 
 | Area | Problem | Needed | Status |
 |---|---|---|---|
-| Detector data | Rights to human training text are not cleared (local research only) | Retrain on permitted text | Open: needs permitted data |
+| Detector data | Rights to human training text are not cleared (local research only) | Retrain on permitted text | Human data done: 3,184 CC0/CC BY items, splits and sealed test (see `docs/DETECTOR-PLAN.md`); AI text and non-native student text still needed |
 | Detector quality | Caught 2 of 39 AI texts | Improve and test on fresh data | Open |
 | Similarity | Exact matches of 12+ words only | Near-match and quote handling | Done (merge d844e95) |
 | Humanizer | Can change meaning unnoticed | Clear warnings | Done (PR #1) |
@@ -39,7 +41,7 @@ An invite-only beta on a real website by **1 January 2027**, for international s
 
 - 13-19 December: detector data and retraining, similarity improvements
 - 20-26 December: hosting, security, humanizer warnings
-- 27-31 December: student testing, fixes, privacy notice
+- 27-31 December: student testing, fixes, privacy notice (checklist, invitation, tasks and feedback form: `docs/BETA-TESTING-WEEK.md`)
 
 Hosting choice (proposed): Oracle Cloud Always Free Arm server (2 OCPU, 12 GB, untested with this app). The founder creates the account. Backup: founder's PC with a Cloudflare quick tunnel.
 
@@ -51,17 +53,19 @@ Codex is back from about 05:53 on 13 December. Before the detector, finish the r
 2. Similarity (Claude Code): done on 13 December. Every 3rd word changed is now found (97%) and neighbouring-word swaps (88%), with 0 false matches. Still missed: every 2nd word changed, reordered clauses, synonym-heavy paraphrase.
 3. Humanizer (Codex): 3 of 30 safe paraphrases still raise warnings. Study the causes on new examples, not by tuning against `tests/fixtures/preservation_seeded.jsonl`.
 4. Detector: follow the split in `docs/DETECTOR-PLAN.md`. Founder decisions listed there come first.
+   Claude Code (13 December): human data, licence manifest, de-duplication, splits, sealed test and `scripts/eval_detector.py` are done. Codex next: confirm the held-out generator family (`phi` proposed), then the generation runner writing the row format in `docs/DETECTOR-PLAN.md`.
 
 ## Who does what
 
-From 13 December, Claude Code also covers Codex's areas while Codex is out of usage limits (founder's decision). When Codex returns, it should start from the latest `eval/pilot-fixtures`.
+**Founder's decision, 14 December: Claude Code does about 70% of the work, Codex about 30%.** Claude Code may edit Codex's former areas (including `static/`) to keep this split.
 
-| Claude Code | Codex (paused) |
+| Claude Code (~70%) | Codex (~30%) |
 |---|---|
-| Security fixes | Humanizer warnings (done) |
-| Near-match and quote-aware similarity | Page design and wording (`static/`) |
-| Hosting setup | Privacy notice draft (done) |
-| Detector retraining, once permitted data exists | |
+| Detector data, splits, sealed test, evaluation (done) | Local AI-text generation runner (done) and generating batches |
+| Detector training runs and the validation-only threshold | Sealing generated test batches, including the held-out Phi family |
+| Detector page wording ("experimental", results on proprietary models unknown) | Humanizer warnings (done: 1 of 30 safe edits flagged) |
+| Similarity, capacity and queue fixes, security, hosting | Reviews of Claude Code's branches when asked |
+| Student testing week pack, privacy and consent drafts, reports | |
 
 Proposed extra, not yet confirmed by the founder: a downloadable record of the edits a student accepted.
 
