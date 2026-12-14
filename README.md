@@ -126,6 +126,6 @@ This is not a kernel sandbox: a flaw in Python or a parser library could still r
 
 [`deploy/linux/`](deploy/linux/README.md) installs the app on an Ubuntu server: HTTPS through Caddy, secure cookies, an exact allowed-host list, and each service under its own low-privilege `writinglab` account with systemd restrictions. The app refuses to start when it may serve a public host name without secure cookies. Owner setup stays local-only (use an SSH tunnel).
 
-Accounts are limited to three (owner included) unless `WRITINGLAB_MAX_ACCOUNTS` is set; set it for the student beta.
+Accounts are limited to three (owner included) unless `WRITINGLAB_MAX_ACCOUNTS` is set (a whole number from 1 to 500); set it for the student beta. Each student can have one Humanizer revision waiting or running at a time; `WRITINGLAB_DAILY_REVISIONS` (off by default) limits revisions per student in any 24 hours. The worker runs extractions and analyses before revisions.
 
 Still needed before a private remote beta: a server and host name, the load test re-run on that server (local results: [docs/CAPACITY.md](docs/CAPACITY.md)), processor terms and privacy notices reviewed, off-host recovery tested, the detector validated on cleared data, and independent revision quality review. No cash hosting or provider commitment has been made. Founder labour is excluded from all cash estimates.

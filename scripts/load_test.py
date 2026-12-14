@@ -112,7 +112,7 @@ def start_services(args):
     (QA / 'model.key').write_text(key)
     env = os.environ.copy()
     env.update(WRITINGLAB_DATA=str(QA), WRITINGLAB_MODELS=str(args.models), WRITINGLAB_LLAMA_URL=f'http://127.0.0.1:{MODEL_PORT}',
-               WRITINGLAB_MAX_ACCOUNTS=str(sum(args.students) + 5))  # every run adds new accounts
+               WRITINGLAB_MAX_ACCOUNTS=str(sum(args.students) + args.late * len(args.students) + 5))  # every run adds new accounts
     commands = [('model', [str(args.llama_server), '-m', str(args.models / 'qwen2.5-1.5b-instruct-q4_k_m.gguf'), '--host', '127.0.0.1',
                            '--port', str(MODEL_PORT), '-t', str(len(args.cpus)), '-c', '4096', '-ngl', '0', '--parallel', '1',
                            '--api-key-file', str(QA / 'model.key'), '--log-disable']),
@@ -209,9 +209,10 @@ class MemoryWatch(threading.Thread):
 # ---------- one student ----------
 
 class Student(threading.Thread):
-    def __init__(self, index, run_id, invite, start_gate):
+    def __init__(self, index, run_id, invite, start_gate, release=None):
         super().__init__(daemon=True)
-        self.index, self.gate = index, start_gate
+        self.index, self.gate, self.release = index, start_gate, release
+        self.prefix = 'late_' if release else ''
         self.rng = random.Random(f'{run_id}-{index}')
         # Register before the clock starts: accounts are set up one by one, not measured.
         self.client = httpx.Client(base_url=BASE, headers={'Origin': BASE}, timeout=300, trust_env=False)
@@ -221,7 +222,7 @@ class Student(threading.Thread):
         self.steps, self.problem = [], None
 
     def record(self, step, started, **extra):
-        self.steps.append({'step': step, 'seconds': round(time.monotonic() - started, 2), **extra})
+        self.steps.append({'step': self.prefix + step, 'seconds': round(time.monotonic() - started, 2), **extra})
 
     def call(self, client, method, url, step, **kwargs):
         started = time.monotonic()
@@ -235,20 +236,21 @@ class Student(threading.Thread):
 
     def wait_job(self, client, job, step):
         started, waited = time.monotonic(), None
-        ahead_first = None
+        ahead_first = estimate = None
         while time.monotonic() - started < JOB_LIMIT:
             info = client.get('/api/jobs/' + job).raise_for_status().json()
             if ahead_first is None and 'jobs_ahead' in info:
-                ahead_first = info['jobs_ahead']
+                ahead_first, estimate = info['jobs_ahead'], info.get('expected_wait_minutes')
             if info['state'] != 'queued' and waited is None:
                 waited = time.monotonic() - started
             if info['state'] not in ('queued', 'running'):
                 ok = info['state'] in ('succeeded', 'partial')
                 extra = {'queue_wait': round(waited, 2), 'run': round(time.monotonic() - started - waited, 2),
-                         'state': info['state'], 'ok': ok, 'jobs_ahead_at_start': ahead_first}
+                         'state': info['state'], 'ok': ok, 'jobs_ahead_at_start': ahead_first,
+                         'estimated_wait_minutes': estimate}
                 if not ok:
                     extra['error'] = info.get('error')
-                if step == 'revision' and ok:
+                if step == 'revision' and ok and 'result' in info:
                     extra['model_seconds'] = info['result']['seconds']
                 self.record(step, started, **extra)
                 if not ok:
@@ -262,6 +264,8 @@ class Student(threading.Thread):
         draft = synthetic_draft(self.rng)
         reference = synthetic_reference(self.rng, draft)
         self.gate.wait()
+        if self.release:
+            self.release.wait()  # a late student arrives while revisions are already waiting
         client = self.client
         try:
             begun = time.monotonic()
@@ -280,7 +284,7 @@ class Student(threading.Thread):
             job = self.call(client, 'POST', '/api/revisions', 'revision_request',
                             json={'version_id': versions[0]['version_id'], 'start': passage['start'], 'end': passage['end']})['job_id']
             self.wait_job(client, job, 'revision')
-            self.steps.append({'step': 'student_total', 'seconds': round(time.monotonic() - begun, 2), 'ok': True, 'revision_words': passage['words']})
+            self.steps.append({'step': self.prefix + 'student_total', 'seconds': round(time.monotonic() - begun, 2), 'ok': True, 'revision_words': passage['words']})
         except Exception as exc:
             self.problem = str(exc)[:300]
         finally:
@@ -297,27 +301,39 @@ def summary(values):
     return {'median': round(statistics.median(values), 2), 'p95': round(p95, 2), 'max': round(values[-1], 2)}
 
 
-def run_once(n, services, cpus, owner):
+def run_once(n, services, cpus, owner, late=0):
     run_id = secrets.token_hex(3)
     load = other_load(services, cpus)
-    invites = [owner.post('/api/invites').raise_for_status().json()['invite'] for _ in range(n)]
-    gate = threading.Barrier(n + 1)
+    invites = [owner.post('/api/invites').raise_for_status().json()['invite'] for _ in range(n + late)]
+    gate = threading.Barrier(n + late + 1)
+    release = threading.Event()
     students = [Student(i, run_id, invites[i], gate) for i in range(n)]
-    for s in students:
+    latecomers = [Student(n + i, run_id, invites[n + i], gate, release) for i in range(late)]
+
+    def release_when_half_revisions_wait():
+        # Late students start once half of the main group has asked for its revision.
+        while not release.is_set():
+            if sum(any(x['step'] == 'revision_request' for x in s.steps) for s in students) >= max(1, n // 2):
+                release.set()
+            time.sleep(0.5)
+    for s in students + latecomers:
         s.start()
+    if late:
+        threading.Thread(target=release_when_half_revisions_wait, daemon=True).start()
     watch = MemoryWatch(services)
     before = watch.sample()
     watch.start()
     gate.wait()
     started = time.monotonic()
-    for s in students:
+    for s in students + latecomers:
         s.join()
+    release.set()
     wall = time.monotonic() - started
     watch.stopping.set()
     watch.join()
     after = watch.sample()
     steps = {}
-    for s in students:
+    for s in students + latecomers:
         for item in s.steps:
             steps.setdefault(item['step'], []).append(item)
     table = {}
@@ -327,20 +343,24 @@ def run_once(n, services, cpus, owner):
         if any('queue_wait' in i for i in good):
             row['queue_wait'] = summary([i['queue_wait'] for i in good])
             row['run'] = summary([i['run'] for i in good])
-        if name == 'revision':
+        if name.endswith('revision') and any('model_seconds' in i for i in good):
             row['model_seconds'] = summary([i['model_seconds'] for i in good])
+        estimated = [i for i in good if i.get('estimated_wait_minutes')]
+        if estimated:
+            # How often the "about N minutes" shown to the student was long enough.
+            row['estimate_long_enough'] = f"{sum(i['queue_wait'] <= 60 * i['estimated_wait_minutes'] for i in estimated)}/{len(estimated)}"
         errors = sorted({i['error'] for i in items if i.get('error')})
         if errors:
             row['errors'] = errors
         table[name] = row
     return {'students': n, 'other_load_before': load, 'wall_seconds': round(wall, 1), 'steps': table,
-            'problems': [s.problem for s in students if s.problem],
+            'late_students': late, 'problems': [s.problem for s in students + latecomers if s.problem],
             'memory_mb': {'before': before, 'peak': watch.peak, 'after': after}}
 
 
 def print_run(result):
     load = result['other_load_before']
-    print(f"\nN={result['students']}  wall {result['wall_seconds']} s  | other load before: machine {load['machine_cpu_percent']}%, "
+    print(f"\nN={result['students']} (+{result['late_students']} late)  wall {result['wall_seconds']} s  | other load before: machine {load['machine_cpu_percent']}%, "
           f"pinned CPUs {load['pinned_cpus_percent']}%, free RAM {load['ram_available_mb']} MB")
     for name, row in result['steps'].items():
         s = row['seconds'] or {}
@@ -348,6 +368,8 @@ def print_run(result):
         if 'queue_wait' in row and row['queue_wait']:
             q = row['queue_wait']
             line += f" | wait med {q['median']} p95 {q['p95']} max {q['max']}"
+        if 'estimate_long_enough' in row:
+            line += f" | estimate long enough {row['estimate_long_enough']}"
         print(line)
     print('  memory MB', result['memory_mb'])
     for p in result['problems']:
@@ -360,6 +382,7 @@ def main():
     parser.add_argument('--cpus', type=int, nargs='+', default=[4, 6], help='logical CPUs for the QA services (default: two)')
     parser.add_argument('--models', type=Path, default=ROOT / 'models')
     parser.add_argument('--llama-server', type=Path, default=ROOT / 'tools' / ('llama-server.exe' if os.name == 'nt' else 'llama-server'))
+    parser.add_argument('--late', type=int, default=0, help='extra students who arrive once half the group has asked for a revision')
     parser.add_argument('--max-failure-share', type=float, default=0.5, help='stop larger runs when this share of students fails')
     parser.add_argument('--keep', action='store_true', help='leave the QA services running (stop them with .\\stop.ps1 -QA)')
     args = parser.parse_args()
@@ -375,7 +398,7 @@ def main():
             idle = {s['kind']: round(rss_mb(s['pid'])) for s in services}
             print('QA services ready; idle memory MB', idle, flush=True)
             for n in args.students:
-                result = run_once(n, services, args.cpus, owner)
+                result = run_once(n, services, args.cpus, owner, args.late)
                 results.append(result)
                 print_run(result)
                 if len(result['problems']) > args.max_failure_share * n:

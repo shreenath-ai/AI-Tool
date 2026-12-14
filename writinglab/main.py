@@ -366,12 +366,18 @@ def accept(job_id: str, body: Acceptance, request: Request):
     return {"version_id": version}
 
 def queue_place(con, job):
-    """Tell a waiting student how many jobs run before theirs. The worker takes jobs oldest first."""
+    """Tell a waiting student how many jobs run before theirs and roughly how long that takes.
+    Only counts are shown, nothing about other students' jobs."""
     if job["state"] != "queued":
         return job
-    ahead = con.execute("SELECT count(*) FROM jobs WHERE (state='running') OR (state='queued' AND cancel=0 AND created<?)", (job["created"],)).fetchone()[0]
-    job["jobs_ahead"] = ahead
-    job["stage"] = "Waiting: the server is busy, " + (f"{ahead} job ahead of yours" if ahead == 1 else f"{ahead} jobs ahead of yours") if ahead else "Starting soon"
+    ahead, minutes = db.queue_position(con, job)
+    job["jobs_ahead"], job["expected_wait_minutes"] = ahead, minutes
+    if ahead:
+        jobs_text = f"{ahead} job ahead of yours" if ahead == 1 else f"{ahead} jobs ahead of yours"
+        wait_text = "about 1 minute" if minutes <= 1 else f"about {minutes} minutes"
+        job["stage"] = f"Waiting: the server is busy, {jobs_text} ({wait_text})"
+    else:
+        job["stage"] = "Starting soon"
     return job
 
 @app.get("/api/jobs")

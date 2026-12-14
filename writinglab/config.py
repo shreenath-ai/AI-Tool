@@ -7,8 +7,18 @@ MODELS = Path(os.environ.get("WRITINGLAB_MODELS", str(ROOT / "models"))).resolve
 MAX_BYTES = 10 * 1024 * 1024
 MAX_WORDS = 5000
 RETENTION_DAYS = 7
+
+def whole_number(name, default, low, high):
+    """Read a whole-number setting; refuse to start with a clear message when it is wrong."""
+    value = os.environ.get(name, "").strip() or str(default)
+    if not value.isdigit() or not low <= int(value) <= high:
+        raise RuntimeError(f"{name} must be a whole number from {low} to {high} (got {value!r}).")
+    return int(value)
+
 # Accounts including the owner. Default keeps the early three-person pilot; raise it for the student beta.
-MAX_ACCOUNTS = int(os.environ.get("WRITINGLAB_MAX_ACCOUNTS", "3"))
+MAX_ACCOUNTS = whole_number("WRITINGLAB_MAX_ACCOUNTS", 3, 1, 500)
+# Humanizer revisions per student in any 24 hours. 0 means no limit.
+DAILY_REVISIONS = whole_number("WRITINGLAB_DAILY_REVISIONS", 0, 0, 1000)
 LLAMA_URL = os.environ.get("WRITINGLAB_LLAMA_URL", "http://127.0.0.1:8081")
 SECURE_COOKIE = os.environ.get("WRITINGLAB_SECURE_COOKIE", "0") == "1"
 LOCAL_HOSTS = ("127.0.0.1", "localhost", "testserver", "::1")

@@ -10,7 +10,7 @@ def recover():
 def once():
     with db.connection() as con:
         con.execute("BEGIN IMMEDIATE")
-        row = con.execute("SELECT * FROM jobs WHERE state='queued' AND cancel=0 ORDER BY created LIMIT 1").fetchone()
+        row = con.execute(f"SELECT * FROM jobs WHERE state='queued' AND cancel=0 ORDER BY {db.QUEUE_PRIORITY},created LIMIT 1").fetchone()
         if not row:
             return False
         job = dict(row)
