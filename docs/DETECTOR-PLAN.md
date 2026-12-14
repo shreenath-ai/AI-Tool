@@ -32,6 +32,7 @@ The current detector found 2 of 39 AI-written test documents, and the rights to 
 - **How much.** At least 300 documents: with 0 false alarms the 95% upper bound is then just under 1%. More documents allow a fair comparison with native academic text.
 - Store it outside the repository, like `datasets/`, with a consent record per document and no names.
 - The detector does not ship until this measurement exists (see the gate below).
+- Draft consent form and collection steps: [`docs/STUDENT-WRITING-CONSENT.md`](STUDENT-WRITING-CONSENT.md). Founder fills in operator, contact, countries, dates and age before use.
 
 Proprietary chat models (ChatGPT, Claude, Gemini) are what students mostly use. Their free tiers have terms that may restrict this use. **Founder decision (14 December): open-weight models only.** No proprietary chat-model output is generated or used. So results on ChatGPT, Claude and Gemini text are unknown, and the detector page must say so in plain words next to the "experimental" label.
 
