@@ -9,7 +9,7 @@ from collections import defaultdict
 from difflib import SequenceMatcher
 from .text import tokens, sha, TOKENIZER_VERSION, NORMALIZER_VERSION
 
-NEAR_VERSION = "near-match-v2"
+NEAR_VERSION = "near-match-v3"
 QUOTE_VERSION = "quote-citation-v1"
 SEED = 2            # words in a seed sequence (each seed needs a content word)
 GAP = 4             # unmatched words allowed between seeds
@@ -17,6 +17,11 @@ INDEL = 3           # words inserted or deleted between seeds
 DENSITY = 0.6       # identical words / words in the passage
 MIN_CONTENT = 6     # identical non-stopwords in the passage
 COMMON_SEED = 20    # a seed repeated more often in one source carries no evidence
+PIECE = 5           # identical words in a moved piece (joined pieces must still pass the passage rules)
+PIECE_CONTENT = 3   # identical non-stopwords in a moved piece
+JOIN_GAP = 4        # unmatched document words allowed between joined pieces
+MOVED_EXTRA = 4     # joined moved pieces need this many identical words more than one passage does
+HALF_DENSITY = 0.45 # identical-word share allowed for skip-pair passages, which need twice the evidence
 
 STOPWORDS = frozenset("""a an the and or but if then than so of in on at to for from by with without about into over
 under between among through during before after above below up down out off again further once is are was were be been
@@ -98,13 +103,13 @@ def compare(document, references, n=5, minimum=12):
     stems = [stem(w["value"]) for w in words]
     for k, other in enumerate(prepared):
         for match in near_matches(stems, [stem(w["value"]) for w in other], minimum):
-            i, end, j, source_end, identical = match
+            i, end, j, source_end, identical, reordered = match
             if any(a <= i and end <= b for a, b in exact_by_source[references[k]["id"]]):
                 continue  # Already reported as one exact run.
             a, b = words[i]["start"], words[end - 1]["end"]
             c, d = other[j]["start"], other[source_end - 1]["end"]
             found.append({"start": a, "end": b, "source_start": c, "source_end": d, "words": end - i,
-                          "identical_words": identical, "kind": "near", "source_id": references[k]["id"],
+                          "identical_words": identical, "kind": "near", "reordered": reordered, "source_id": references[k]["id"],
                           "excerpt": document[a:b], "source_excerpt": references[k]["text"][c:d], "_interval": (i, end)})
             if len(found) > 3000:
                 raise ValueError("MATCH_LIMIT: Too many matches; reduce the reference collection.")
@@ -122,28 +127,71 @@ def compare(document, references, n=5, minimum=12):
             "quotations": annotated["quotations"], "reference_list": annotated["reference_list"],
             "configuration": {"version": "exact-jaccard-v2", "n": n, "minimum": minimum, "tokenizer": TOKENIZER_VERSION, "normalizer": NORMALIZER_VERSION,
                               "near": {"version": NEAR_VERSION, "seed": SEED, "gap": GAP, "indel": INDEL, "density": DENSITY,
-                                       "min_content_words": MIN_CONTENT, "minimum": minimum},
+                                       "min_content_words": MIN_CONTENT, "minimum": minimum, "piece": PIECE,
+                                       "piece_content_words": PIECE_CONTENT, "join_gap": JOIN_GAP,
+                                       "moved_minimum": minimum + MOVED_EXTRA, "skip_pair_minimum": 2 * minimum,
+                                       "skip_pair_content_words": 2 * MIN_CONTENT, "skip_pair_density": HALF_DENSITY},
                               "quotations": QUOTE_VERSION},
             "label": "Matching text against supplied/retrieved sources: exact runs and close rewording"}
 
 
 def near_matches(document, source, minimum):
-    """Chain short shared word sequences into reworded passages.
+    """Chain short shared word sequences into reworded passages, then join moved pieces.
 
     A passage needs at least `minimum` identical words, as an exact run does, so short stock phrases and shared
-    title terms do not count. Returns (start, end, source_start, source_end, identical_words) in word positions.
-    Changing up to every third word, swapping neighbouring words every few words, and small insertions and
-    deletions are found; changing every second word, reordered clauses and synonym-heavy paraphrase are not.
+    title terms do not count. Returns (start, end, source_start, source_end, identical_words, reordered) in word
+    positions. Changing up to every third word, swapping neighbouring words every few words, and small insertions
+    and deletions are found. Copied pieces shorter than `minimum` whose order was changed (moved clauses or
+    sentences) are joined when they sit next to each other in the document and all come from one short stretch
+    of the source; together they need `minimum + MOVED_EXTRA` identical words and pass the other passage rules,
+    because a stock phrase next to a shared title term can look like two moved pieces. A copy with every second
+    word changed shares no neighbouring word pairs, so it is chained from pairs one word apart ("skip pairs");
+    such a passage may have only 45% identical words but needs twice the evidence (2 x `minimum` identical words,
+    2 x MIN_CONTENT content words). Synonym-heavy paraphrase is not found.
+    """
+    pieces = []
+    for start, end, source_start, source_end, identical in chain_pieces(document, source, shortest=PIECE):
+        content = sum(document[x] not in STOPWORDS for x in identical)
+        if len(identical) / (end - start) < DENSITY:
+            continue
+        if len(identical) >= minimum and content >= MIN_CONTENT or (len(identical) >= PIECE and content >= PIECE_CONTENT):
+            pieces.append((start, end, source_start, source_end, identical, content))
+    results = [(a, b, c, d, len(same), False) for a, b, c, d, same, content in pieces
+               if len(same) >= minimum and content >= MIN_CONTENT]
+    for group in join_moved_pieces(pieces):
+        if len(group) < 2 or not any_reordered(group):
+            continue
+        start, end = group[0][0], max(piece[1] for piece in group)
+        identical = sum(len(piece[4]) for piece in group)
+        content = sum(piece[5] for piece in group)
+        if identical >= minimum + MOVED_EXTRA and content >= MIN_CONTENT and identical / (end - start) >= DENSITY:
+            results.append((start, end, min(p[2] for p in group), max(p[3] for p in group), identical, True))
+    for start, end, source_start, source_end, identical in chain_pieces(document, source, step=2, shortest=2 * minimum):
+        content = sum(document[x] not in STOPWORDS for x in identical)
+        if len(identical) >= 2 * minimum and content >= 2 * MIN_CONTENT and len(identical) / (end - start) >= HALF_DENSITY:
+            results.append((start, end, source_start, source_end, len(identical), False))
+    kept = []
+    for match in sorted(results, key=lambda m: (m[0] - m[1], m[0])):
+        if not any(k[0] <= match[0] and match[1] <= k[1] for k in kept):
+            kept.append(match)  # A passage inside a longer reported passage is not reported twice.
+    return sorted(kept)
+
+
+def chain_pieces(document, source, step=SEED - 1, shortest=1):
+    """Runs of shared word pairs that keep their order: (start, end, source_start, source_end, identical positions).
+
+    step=1 pairs neighbouring words; step=2 pairs each word with the word after next (skip pairs). Runs shorter
+    than `shortest` words cannot hold enough identical words and are skipped.
     """
     index = defaultdict(list)
-    for j in range(len(source) - SEED + 1):
-        seq = tuple(source[j:j + SEED])
+    for j in range(len(source) - step):
+        seq = (source[j], source[j + step])
         if not all(word in STOPWORDS for word in seq):
             index[seq].append(j)
     chains, active = [], []
     reach = SEED + GAP
-    for i in range(len(document) - SEED + 1):
-        positions = index.get(tuple(document[i:i + SEED]), ())
+    for i in range(len(document) - step):
+        positions = index.get((document[i], document[i + step]), ())
         if len(positions) > COMMON_SEED:
             continue
         active = [chain for chain in active if i - chain[-1][0] <= reach]
@@ -162,19 +210,45 @@ def near_matches(document, source, minimum):
                 chain = [(i, j)]
                 chains.append(chain)
                 active.append(chain)
-    results = []
     for chain in chains:
-        start, end = chain[0][0], chain[-1][0] + SEED
+        start, end = chain[0][0], chain[-1][0] + step + 1
         source_start = min(j for _, j in chain)
-        source_end = max(j for _, j in chain) + SEED
-        if end - start < minimum or source_end - source_start > 1.5 * (end - start) + INDEL:
+        source_end = max(j for _, j in chain) + step + 1
+        if end - start < shortest or source_end - source_start > 1.5 * (end - start) + INDEL:
             continue
         blocks = SequenceMatcher(None, document[start:end], source[source_start:source_end], autojunk=False).get_matching_blocks()
-        identical = [start + a + x for a, _, size in blocks for x in range(size)]
-        content = sum(document[x] not in STOPWORDS for x in identical)
-        if len(identical) >= minimum and len(identical) / (end - start) >= DENSITY and content >= MIN_CONTENT:
-            results.append((start, end, source_start, source_end, len(identical)))
-    return results
+        yield start, end, source_start, source_end, [start + a + x for a, _, size in blocks for x in range(size)]
+
+
+def any_reordered(group):
+    return any(b[2] < a[3] for a, b in zip(group, group[1:]))
+
+
+def join_moved_pieces(pieces):
+    """Group pieces that follow each other closely in the document and come from one short stretch of the source.
+
+    Each document word and each source word belongs to at most one piece of a group, and the stretch of source
+    used may be at most 1.5 times as long as the joined document passage (plus INDEL words), in any order.
+    """
+    chosen, taken = [], set()
+    for piece in sorted(pieces, key=lambda p: (-len(p[4]), p[0])):
+        if not taken.intersection(range(piece[0], piece[1])):
+            chosen.append(piece)
+            taken.update(range(piece[0], piece[1]))
+    chosen.sort()
+    groups = []
+    for piece in chosen:
+        group = groups[-1] if groups else None
+        if group and piece[0] - max(p[1] for p in group) <= JOIN_GAP:
+            start, end = group[0][0], piece[1]
+            source_start = min([piece[2]] + [p[2] for p in group])
+            source_end = max([piece[3]] + [p[3] for p in group])
+            overlaps = any(piece[2] < p[3] and p[2] < piece[3] for p in group)
+            if not overlaps and source_end - source_start <= 1.5 * (end - start) + INDEL:
+                group.append(piece)
+                continue
+        groups.append([piece])
+    return groups
 
 
 YEAR = r"(?:1[6-9]|20)\d{2}[a-z]?|n\.d\."

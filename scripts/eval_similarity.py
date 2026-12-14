@@ -1,11 +1,14 @@
 """Measure similarity as copied passages are edited, and false matches between independent texts. Offline, no model.
 
-Edited copies come from the committed synthetic fixture. False matches use the committed same-topic fixture and,
-when present, the local research sample in datasets/raid-sample.jsonl or $WRITINGLAB_RAID (gitignored; skipped in CI).
+Edited copies come from the committed synthetic fixture (random words) and from short written passages
+(tests/fixtures/similarity_reorder.jsonl), each with a hand-written version whose clauses are moved. False matches use
+the committed same-topic fixtures and, when present, the local research sample in datasets/raid-sample.jsonl or
+$WRITINGLAB_RAID (gitignored; skipped in CI).
 """
 import json
 import os
 import random
+import re
 import sys
 from collections import defaultdict
 from pathlib import Path
@@ -16,6 +19,9 @@ from writinglab.similarity import compare  # noqa: E402
 
 FIXTURE = ROOT / "tests" / "fixtures" / "similarity_edits.jsonl"
 INDEPENDENT = ROOT / "tests" / "fixtures" / "similarity_independent.jsonl"
+INDEPENDENT_2 = ROOT / "tests" / "fixtures" / "similarity_independent_2.jsonl"
+REORDER = ROOT / "tests" / "fixtures" / "similarity_reorder.jsonl"
+FILLERS = ("broadly", "notably", "markedly", "plainly", "largely", "chiefly", "fairly", "quietly")
 RAID = Path(os.environ.get("WRITINGLAB_RAID", ROOT / "datasets" / "raid-sample.jsonl"))
 
 
@@ -43,6 +49,46 @@ def evaluate(rows):
                     "Quoted rows are cited quotations, which match coverage leaves out."}
 
 
+def replace_every(text, every):
+    """Replace every Nth word with a filler word that the passages never use."""
+    words = text.split()
+    return " ".join(FILLERS[i % len(FILLERS)] if (i + 1) % every == 0 else w for i, w in enumerate(words))
+
+
+def swap_neighbours(text, every=4):
+    words = text.split()
+    for i in range(0, len(words) - 1, every):
+        words[i], words[i + 1] = words[i + 1], words[i]
+    return " ".join(words)
+
+
+def reverse_sentences(text):
+    return " ".join(reversed(re.split(r"(?<=[.!?])\s+", text.strip())))
+
+
+EDITS = {
+    "unedited copy": lambda row: row["source"],
+    "every 3rd word changed": lambda row: replace_every(row["source"], 3),
+    "every 2nd word changed": lambda row: replace_every(row["source"], 2),
+    "neighbouring words swapped": lambda row: swap_neighbours(row["source"]),
+    "sentence order reversed": lambda row: reverse_sentences(row["source"]),
+    "clauses moved (hand-written)": lambda row: row["reordered"],
+    "clauses moved + every 4th word": lambda row: replace_every(row["reordered"], 4),
+    "clauses moved + every 3rd word": lambda row: replace_every(row["reordered"], 3),
+    "sentences reversed + every 3rd word": lambda row: replace_every(reverse_sentences(row["source"]), 3),
+}
+
+
+def evaluate_passages(rows):
+    """Match coverage of each edited passage against its source. The whole passage is copied, so 100% is ideal."""
+    table = []
+    for name, edit in EDITS.items():
+        scores = [compare(edit(row), [{"id": "source", "text": row["source"]}])["match_coverage"] for row in rows]
+        table.append({"edit": name, "passages": len(scores), "mean_match_coverage": sum(scores) / len(scores),
+                      "min_match_coverage": min(scores)})
+    return table
+
+
 def false_matches(pairs):
     scores = [compare(a, [{"id": "source", "text": b}])["match_coverage"] for a, b in pairs]
     return {"pairs": len(scores), "with_any_match": sum(s > 0 for s in scores),
@@ -67,13 +113,41 @@ def raid_pairs(seed=7, unrelated=300):
     return same_title, different
 
 
+def raid_long_pairs(per_document=10, versions=3):
+    """Long documents: the human texts of 10 titles joined, against model texts for the same 10 titles in the same order."""
+    rows = [json.loads(line) for line in RAID.read_text(encoding="utf-8").splitlines() if line.strip()]
+    groups = defaultdict(list)
+    for row in rows:
+        groups[row["group"]].append(row)
+    pairs = []
+    for domain in sorted({row["domain"] for row in rows}):
+        usable = [g for g in groups.values() if g[0]["domain"] == domain
+                  and any(r["label"] == 0 for r in g) and any(r["label"] == 1 for r in g)]
+        for k in range(0, len(usable) - per_document + 1, per_document):
+            chunk = usable[k:k + per_document]
+            human = " ".join(next(r for r in g if r["label"] == 0)["text"] for g in chunk)
+            for version in range(versions):
+                models = [[r for r in g if r["label"] == 1] for g in chunk]
+                pairs.append((human, " ".join(m[version % len(m)]["text"] for m in models)))
+    return pairs
+
+
 def main():
     report = evaluate(load())
-    report["false_matches"] = {"same_topic_fixture": false_matches([(r["document"], r["source"]) for r in load(INDEPENDENT)])}
+    reorder = load(REORDER)
+    report["written_passages"] = evaluate_passages(reorder)
+    second = load(INDEPENDENT_2)
+    report["false_matches"] = {
+        "same_topic_fixture": false_matches([(r["document"], r["source"]) for r in load(INDEPENDENT)]),
+        "same_topic_fixture_2": false_matches([(r["document"], r["source"]) for r in second]),
+        "fixture_2_every_document_vs_every_source": false_matches(
+            [(r["document"], s["source"]) for r in second for s in reorder]),
+    }
     if RAID.exists():
         same_title, different = raid_pairs()
         report["false_matches"]["local_raid_same_title_human_vs_model"] = false_matches(same_title)
         report["false_matches"]["local_raid_different_titles_same_domain"] = false_matches(different)
+        report["false_matches"]["local_raid_long_10_titles_joined"] = false_matches(raid_long_pairs())
     out = ROOT / "runtime" / "verification" / "similarity_eval.json"
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(json.dumps(report, indent=2), encoding="utf-8")
@@ -81,6 +155,10 @@ def main():
     for row in report["by_edit_density"]:
         print(f"{row['edit_every'] or 'none':>10} {str(row['quoted']):>7} {row['mean_exact_coverage']:8.1f} "
               f"{row['mean_match_coverage']:8.1f} {row['mean_jaccard']:8.2f}")
+    print(f"\nWritten passages ({len(reorder)}), whole passage copied then edited")
+    print(f"{'edit':>36} {'mean match %':>13} {'lowest %':>9}")
+    for row in report["written_passages"]:
+        print(f"{row['edit']:>36} {row['mean_match_coverage']:13.1f} {row['min_match_coverage']:9.1f}")
     print("\nFalse matches between independently written texts")
     for name, row in report["false_matches"].items():
         print(f"{name:>42}: {row['with_any_match']}/{row['pairs']} pairs matched, max {row['max_match_coverage']:.1f}%")

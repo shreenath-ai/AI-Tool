@@ -45,13 +45,34 @@ Two numbers, always reported together:
 - **Exact coverage** `= 100 × unique words in exact runs / all eligible words`. Exact runs are at least 12 words long. This is the original measure and counts every word, including quotations and reference lists.
 - **Match coverage** `= 100 × unique words in exact runs or close rewording, outside cited quotations and the reference list / all eligible words`.
 
-Close rewording chains short shared word pairs (each containing at least one content word) that sit close together in both texts. It allows up to every third word changed, neighbouring words swapped every few words, small insertions and deletions, and simple word forms (study/studies, show/showed). A passage needs at least 12 identical words and 60% identical words overall. It does **not** find reordered clauses, synonym-heavy paraphrase, translation, or text with every second word changed.
+Close rewording chains short shared word pairs (each containing at least one content word) that sit close together in both texts. It allows up to every third word changed, neighbouring words swapped every few words, small insertions and deletions, and simple word forms (study/studies, show/showed). A passage needs at least 12 identical words and 60% identical words overall.
+
+Two more cases need more evidence, so that texts on the same topic are not matched by chance:
+
+- **Moved clauses or sentences.** Copied pieces of at least 5 identical words (3 of them content words) are joined, in any order, when they sit next to each other in the document (at most 4 other words between them) and all come from one short stretch of the source. Together they need at least **16** identical words (4 more than a normal passage), 6 content words and 60% identical words. The extra 4 words are there because a stock phrase ("In this paper, we propose a novel") next to a shared title term can look like two moved pieces; the strongest such chance group we found had 13 identical words. These matches are marked `reordered`.
+- **Every second word changed.** Such a copy shares no neighbouring word pairs, so it is chained from pairs one word apart. A passage found this way may have only 45% identical words, but needs twice the evidence: at least **24** identical words and 12 content words. Short passages (under about 50 words) with every second word changed are therefore still missed.
+
+It does **not** find synonym-heavy paraphrase, translation, moved clauses that are also heavily reworded (for example every 3rd or 4th word changed as well), or moved pieces shorter than 5 identical words.
 
 Quotations in double quotation marks count as cited when an author–year, page or numeric citation is in the same sentence, directly after the quotation or before it (for example "Patel et al. (2021) reported that"). Cited quotations are left out of match coverage; uncited quotations still count and are flagged. A citation without quotation marks does not excuse copied wording. Text after a "References", "Bibliography" or "Works Cited" heading in the later 70% of the document is left out of match coverage. Every exclusion is reported in words, never hidden. Block quotations without quotation marks are not recognised.
 
 All extracted word tokens are eligible, including tables and headings. Overlap across sources counts once. No eligible words or no available sources means not assessable. A successfully checked source with no match produces zero observed coverage. DOCX table blocks are excluded from prose tools; PDF tables cannot be classified automatically, so table-heavy PDFs must not be used for prose detection/revision in this build.
 
-Offline measurements (`scripts/eval_similarity.py`): synthetic copies with every 4th to 40th word replaced reach about 100% match coverage, and a 150-word passage with every 3rd word replaced 97%; independently written texts on the same topic produce no matches (8 committed pairs, plus 855 local research pairs when the gitignored sample is present). These are synthetic and small samples, not a validated accuracy figure.
+Offline measurements (`scripts/eval_similarity.py`, 14 December 2026). Synthetic random-word copies with every 5th to 40th word replaced reach about 100% match coverage. Eight short written passages (about 100 words each, `tests/fixtures/similarity_reorder.jsonl`, each copied whole and then edited) give this mean match coverage (lowest passage in brackets):
+
+| Edit | Before (near-match-v2) | Now (near-match-v3) |
+|---|---|---|
+| Unedited copy | 100% | 100% |
+| Every 3rd word changed | 91% (78%) | 94% (78%) |
+| Every 2nd word changed | 0% | 76% (48%) |
+| Neighbouring words swapped every 4 words | 76% (49%) | 76% (49%) |
+| Sentence order reversed | 100% | 100% |
+| Clauses moved, written by hand | 25% (12%) | 75% (45%) |
+| Clauses moved + every 4th word changed | 10% (0%) | 16% (0%) |
+| Clauses moved + every 3rd word changed | 4% (0%) | 18% (0%) |
+| Sentence order reversed + every 3rd word changed | 70% (55%) | 94% (70%) |
+
+False matches between independently written texts stay at 0 on every set: 8 committed same-topic pairs, 8 new committed same-topic pairs (`similarity_independent_2.jsonl`, also checked against all 8 written sources: 64 pairs), and, when the gitignored research sample is present, 555 same-title human/model pairs, 300 different-title pairs and 30 long documents (about 2,700 words, 10 same-title texts joined in the same order). These are small, mostly synthetic samples, not a validated accuracy figure.
 
 This is neither plagiarism adjudication nor Turnitin's formula. Source discovery is sampled, not comprehensive. Failed retrievals remain visible. Source snapshots in results contain matching excerpts and text hashes, not a permanent archive of entire web pages.
 
