@@ -41,7 +41,7 @@ An invite-only beta on a real website by **1 January 2027**, for international s
 
 - 13-19 December: detector data and retraining, similarity improvements
 - 20-26 December: hosting, security, humanizer warnings
-- 27-31 December: student testing, fixes, privacy notice
+- 27-31 December: student testing, fixes, privacy notice (checklist, invitation, tasks and feedback form: `docs/BETA-TESTING-WEEK.md`)
 
 Hosting choice (proposed): Oracle Cloud Always Free Arm server (2 OCPU, 12 GB, untested with this app). The founder creates the account. Backup: founder's PC with a Cloudflare quick tunnel.
 
