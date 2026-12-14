@@ -11,6 +11,10 @@ An invite-only beta on a real website by **1 January 2027**, for international s
 - All three tools ship: **AI detector, similarity check, humanizer**. Do not drop or hide one.
 - **Free only.** No paid server, API or service. Keep pay-as-you-go disabled everywhere.
 - **Detector: open-weight models only** (14 December). No ChatGPT, Claude or Gemini output in training or testing. The detector page must say its results on those models are unknown.
+- **Hosting: Oracle Cloud Always Free** (14 December). The founder creates the account (Ampere A1, 2 OCPU, 12 GB, Ubuntu 24.04; steps in `docs/ORACLE-SETUP.md`). Host name: decide when the server is ready (free DuckDNS suggested). Backup only if Oracle has no capacity: founder's PC with a Cloudflare quick tunnel.
+- **Second open model for detector training: yes, Mistral 7B Instruct v0.3** (Apache-2.0, not gated; checked on the official model page 14 December). Train and validation only, like Qwen. Phi-3.5-mini stays test-only. Not chosen: Llama 3.2 (outputs used to train a model require a "Llama" name), Gemma (separate terms).
+- **Humanizer warnings** (14 December): improve the checks on a NEW development set, then measure once on the sealed fresh set (`runtime/overnight/humanizer-fresh-dec14-sealed.zip`, never used for tuning). Until then, ship with a stronger on-screen warning and the required "I checked the meaning" tick. Baseline on the fresh set: 14 of 21 harmful edits caught, 6 of 21 safe edits wrongly warned.
+- **Student writing consent** (14 December): run by the founder, India, with a new project email (still to create). Students in India, UK/EU and USA/Canada/Australia, so a privacy check for GDPR is advised before collecting. 18 or older only. Do not ask first language or English level. Delete all collected texts on 28 February 2027 (the final report date); students can withdraw until then. Beta accounts: kept until the beta ends, then deleted (end date still to set).
 - **Detector: student English for false alarms** (14 December): PERSUADE 2.0 essays (CC BY 4.0; 1,330 by English learners, 1,330 not) are sealed in the test set now, and writing from our own students will be collected with explicit, separate consent (at least 300 documents). Evaluation only, never training. See `docs/DETECTOR-PLAN.md`.
 
 ## Rules
@@ -43,7 +47,7 @@ An invite-only beta on a real website by **1 January 2027**, for international s
 - 20-26 December: hosting, security, humanizer warnings
 - 27-31 December: student testing, fixes, privacy notice (checklist, invitation, tasks and feedback form: `docs/BETA-TESTING-WEEK.md`)
 
-Hosting choice (proposed): Oracle Cloud Always Free Arm server (2 OCPU, 12 GB, untested with this app). The founder creates the account. Backup: founder's PC with a Cloudflare quick tunnel.
+Hosting choice (decided 14 December): Oracle Cloud Always Free Arm server (2 OCPU, 12 GB, untested with this app). The founder creates the account (`docs/ORACLE-SETUP.md`). Backup: founder's PC with a Cloudflare quick tunnel.
 
 ## Next (aligned on 14 December; Claude Code about 70%, Codex about 30%)
 
@@ -63,9 +67,9 @@ Detector status on 14 December: 3,184 human texts, 2,660 PERSUADE essays and 217
 1. After the Phi seal line in the progress file: generate Qwen "polish" texts for train and validation groups that have none (human-only arXiv and PMC groups). Log counts. Never Phi outside test.
 2. Humanizer: write a fresh set of safe and harmful edits that nobody has tuned against, and report the warning rates on it (the seeded set is now 110 of 110 caught, 0 of 30 safe flagged).
 3. Review Claude Code's detector changes when asked (next: `f791eba` and pilot C).
-4. Only if the founder approves a second open model family for training: generate the same request list with it.
+4. Second model approved (14 December): generate the same train and validation request list with Mistral 7B Instruct v0.3 (Apache-2.0). Never in test.
 
-**Founder:** Oracle account and host name; second open model for training (yes/no); consent form details; privacy decisions; daily revision limit; sign-off before the one final test run.
+**Founder:** create the Oracle account and server; pick the host name; create a project email; set the beta end date; privacy check for UK/EU students; daily revision limit; sign-off before the one final test run. Decided on 14 December: see "Founder decisions".
 
 ## Who does what
 

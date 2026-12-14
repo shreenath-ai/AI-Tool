@@ -4,6 +4,9 @@ Status on 13 December 2026 — local draft. The user-facing text is in [static/p
 
 ## Decisions for the founder
 
+Decided on 14 December 2026: operator is the founder, in India, with a new project contact email (to create). Users in India, UK/EU and USA/Canada/Australia, 18 or older. Hosting: Oracle Cloud Always Free (region chosen at sign-up; record it here). Unused beta accounts and their documents are kept until the beta ends, then deleted (end date still to set). Web search stays off. Still open: the email, the beta end date, the hosting region, and a privacy check for UK/EU users.
+
+
 - Identify the operator, support and privacy contact, intended countries, participant age range and hosting region. Provide a working request channel before collecting student documents.
 - For each purpose, document the applicable lawful basis, required data, recipients, transfer arrangements, retention, access and deletion process. Have qualified counsel review applicable rights, complaints, withdrawal and any other required notices for the actual pilot. See the [European Commission information guide](https://commission.europa.eu/law/law-topic/data-protection/information-individuals_en).
 - Decide expiry for dormant accounts, audit data, aggregate quota records and deletion IDs. Define how a user can correct or remove account records. Test deletion of a reference that appears in another report. Its excerpts can outlive the original file.

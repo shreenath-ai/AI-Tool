@@ -14,7 +14,7 @@ Plain English on purpose: many readers are not native speakers.
 
 > **Help us test a writing tool: share one piece of your own writing**
 >
-> **Who we are.** Writing Lab is a free writing tool for international students, run by [OPERATOR NAME], [COUNTRY]. Contact: [CONTACT EMAIL].
+> **Who we are.** Writing Lab is a free writing tool for international students, run by [FOUNDER NAME], India. Contact: [CONTACT EMAIL].
 >
 > **What we are asking.** We are testing an experimental AI detector. We want to check that it does **not** wrongly say a student's own writing was made by AI. For this we need real writing by students who write in English as a second language.
 >
@@ -28,9 +28,9 @@ Plain English on purpose: many readers are not native speakers.
 > - We will not tell you or anyone else a score for your text. The test is about the detector, not about you.
 > - We will not sell or publish your text.
 >
-> **What we keep and for how long.** Your text, with names and personal details removed, plus your answers below. We keep it until [DATE, for example 31 December 2027], then delete it. Your email address is kept separately, only so you can withdraw, and is deleted on the same date.
+> **What we keep and for how long.** Your text, with names and personal details removed, plus your answers below. We keep it until 28 February 2027, then delete it. Your email address is kept separately, only so you can withdraw, and is deleted on the same date.
 >
-> **You can say no or change your mind.** Taking part is voluntary and has no effect on your use of Writing Lab. You can withdraw your text at any time before [FINAL REPORT DATE] by emailing [CONTACT EMAIL] with your reference code. We will delete it. After that date, totals already in our report cannot be changed, but we will still delete your text.
+> **You can say no or change your mind.** Taking part is voluntary and has no effect on your use of Writing Lab. You can withdraw your text at any time until 28 February 2027 by emailing [CONTACT EMAIL] with your reference code. We will delete it. All texts are deleted on that date.
 >
 > **Who can take part.** You must be 18 or older, and English must not be your first language.
 >
@@ -48,10 +48,8 @@ Plain English on purpose: many readers are not native speakers.
 > 4. * Which tools did you use while writing it? (choose all)
 >    ☐ None ☐ Spell check only ☐ Grammar checker (e.g. Grammarly, LanguageTool) ☐ Translation tool ☐ AI chatbot or AI rewriting tool ☐ Not sure
 > 5. When did you write it? ☐ Before December 2022 ☐ 2023 or later ☐ Not sure
-> 6. My first language is: ________ (optional)
-> 7. My English level: ☐ IELTS/TOEFL score ____ ☐ CEFR level ____ ☐ Don't know (optional)
-> 8. Subject area: ________ (optional) Level: ☐ Undergraduate ☐ Master's ☐ PhD ☐ Other
-> 9. * ☐ I agree that Writing Lab may use this text, as described above, only to test its AI detector. I can withdraw before [FINAL REPORT DATE].
+> 6. Subject area: ________ (optional) Level: ☐ Undergraduate ☐ Master's ☐ PhD ☐ Other
+> 7. * ☐ I agree that Writing Lab may use this text, as described above, only to test its AI detector. I can withdraw until 28 February 2027.
 >
 > After you send it, we will give you a reference code. Keep it if you might want to withdraw.
 
@@ -75,7 +73,7 @@ Free tools only. Keep this outside the Writing Lab app: normal app uploads are n
    - Remove names, student numbers, emails, phone numbers, university names and any other person's details. Replace them with `[NAME]`, `[UNIVERSITY]` and so on.
 6. **Store** under `D:\Codex\WritingLab\datasets\student-eval\` (gitignored, never committed, never in the app's data folder):
    - `texts.jsonl`: one JSON object per line, no names or emails:
-     `{"code": "SW-7K3Q9P", "text": "...", "tools": ["spell"], "written": "2023_or_later", "first_language": "Hindi", "subject": "business", "level": "masters", "form_version": "consent-v1", "received": "2026-12-28", "checked_by": "founder"}`.
+     `{"code": "SW-7K3Q9P", "text": "...", "tools": ["spell"], "written": "2023_or_later", "subject": "business", "level": "masters", "form_version": "consent-v1", "received": "2026-12-28", "checked_by": "founder"}`.
      `tools` uses `none`, `spell`, `grammar`, `translation`, `ai`, `not_sure` (question 4). `written` uses `before_2022-12`, `2023_or_later`, `not_sure` (question 5).
    - `consent.jsonl`: `code`, `form_version`, `agreed_at`, `status` (`active` or `withdrawn`).
    - Emails go in a separate file, `contacts.csv` (`code`, `email`), kept only for withdrawals. Better: keep it off this PC, in the form tool or an encrypted file.
@@ -83,11 +81,21 @@ Free tools only. Keep this outside the Writing Lab app: normal app uploads are n
 8. **Seal once collection ends**, before the final evaluation:
    `.\.venv\Scripts\python.exe scripts\detector_data.py seal-students D:\Codex\WritingLab\datasets\student-eval batch1 --data D:\Codex\WritingLab\datasets\detector-v2`
    This keeps only texts with active consent, at least 300 words, and no translation, AI or "not sure" tools; writes them once into the sealed test set with a SHA-256 hash; and lists what was left out and why. Nobody looks at detector scores on these texts before the final evaluation. That evaluation skips any text whose consent was withdrawn later (give it `--students D:\Codex\WritingLab\datasets\student-eval`).
-9. **Delete** texts, consent records and contacts on [DATE] (Part A), including backups.
+9. **Delete** texts, consent records and contacts on 28 February 2027 (Part A), including backups.
 
 ---
 
-## Part C: founder decisions needed
+## Part C: founder decisions
+
+Decided on 14 December 2026:
+
+- Run by the founder, in India, with a new project email (to create; fill in [CONTACT EMAIL] and [FOUNDER NAME]). Team size [NUMBER] still to fill in.
+- Students in India, UK/EU and USA/Canada/Australia. Because of UK/EU (GDPR), have the form checked before collecting.
+- 18 or older only.
+- Delete everything on 28 February 2027, the final report date; students can withdraw until then.
+- Do not ask first language or English level (removed from the form). Fairness by first language can then only be checked on the PERSUADE essays, not on our own students.
+
+The original questions:
 
 1. Operator name and country, contact email, team size: the form must name them.
 2. Countries the students live in: this decides which privacy law applies and whether a lawyer should check the form. Consent is the lawful basis assumed here.
