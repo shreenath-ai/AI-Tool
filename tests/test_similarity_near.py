@@ -234,3 +234,27 @@ def test_a_passage_is_reported_once():
         spans = [(m["start"], m["end"]) for m in r["matches"]]
         assert not any(a <= c and d <= b and (a, b) != (c, d) for a, b in spans for c, d in spans)
         assert len(spans) == len(set(spans))
+
+
+@pytest.mark.parametrize("split", ["dev", "heldout"])
+def test_moved_and_reworded_copies_are_found(split):
+    rows = [row for row in jsonl("similarity_moved_reworded.jsonl") if row["split"] == split]
+    scores = [compare(row["document"], ref(row["source"]))["match_coverage"] for row in rows]
+    assert min(scores) > 50
+    assert sum(scores) / len(scores) > 80
+
+
+def test_moved_and_reworded_negatives_do_not_match_any_source():
+    rows = jsonl("similarity_moved_reworded.jsonl")
+    sources = [{"id": row["id"], "text": row["source"]} for row in rows]
+    for row in rows:
+        r = compare(row["independent"], sources)
+        assert r["match_coverage"] == 0 and r["coverage"] == 0, row["id"]
+
+
+def test_a_piece_that_does_not_fit_does_not_split_the_passage():
+    # Regression: a short piece from elsewhere in the source used to close the group and split one copy in two.
+    row = next(row for row in jsonl("similarity_moved_reworded.jsonl") if row["id"] == "wetlands")
+    r = compare(row["document"], ref(row["source"]))
+    assert r["match_coverage"] > 65
+    assert any(m.get("reordered") and m["identical_words"] >= 50 for m in r["matches"])

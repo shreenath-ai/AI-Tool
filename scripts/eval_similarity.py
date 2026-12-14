@@ -21,6 +21,7 @@ FIXTURE = ROOT / "tests" / "fixtures" / "similarity_edits.jsonl"
 INDEPENDENT = ROOT / "tests" / "fixtures" / "similarity_independent.jsonl"
 INDEPENDENT_2 = ROOT / "tests" / "fixtures" / "similarity_independent_2.jsonl"
 REORDER = ROOT / "tests" / "fixtures" / "similarity_reorder.jsonl"
+MOVED_REWORDED = ROOT / "tests" / "fixtures" / "similarity_moved_reworded.jsonl"
 FILLERS = ("broadly", "notably", "markedly", "plainly", "largely", "chiefly", "fairly", "quietly")
 RAID = Path(os.environ.get("WRITINGLAB_RAID", ROOT / "datasets" / "raid-sample.jsonl"))
 
@@ -89,6 +90,18 @@ def evaluate_passages(rows):
     return table
 
 
+def evaluate_moved_reworded(rows):
+    """Hand-written copies with clauses moved and some words changed. 'dev' passages were studied while changing the
+    method; 'heldout' passages were scored only before and after."""
+    table = []
+    for split in ("dev", "heldout"):
+        scores = [compare(r["document"], [{"id": "source", "text": r["source"]}])["match_coverage"]
+                  for r in rows if r["split"] == split]
+        table.append({"split": split, "passages": len(scores), "mean_match_coverage": sum(scores) / len(scores),
+                      "min_match_coverage": min(scores)})
+    return table
+
+
 def false_matches(pairs):
     scores = [compare(a, [{"id": "source", "text": b}])["match_coverage"] for a, b in pairs]
     return {"pairs": len(scores), "with_any_match": sum(s > 0 for s in scores),
@@ -136,12 +149,16 @@ def main():
     report = evaluate(load())
     reorder = load(REORDER)
     report["written_passages"] = evaluate_passages(reorder)
+    moved = load(MOVED_REWORDED)
+    report["moved_and_reworded"] = evaluate_moved_reworded(moved)
     second = load(INDEPENDENT_2)
     report["false_matches"] = {
         "same_topic_fixture": false_matches([(r["document"], r["source"]) for r in load(INDEPENDENT)]),
         "same_topic_fixture_2": false_matches([(r["document"], r["source"]) for r in second]),
         "fixture_2_every_document_vs_every_source": false_matches(
             [(r["document"], s["source"]) for r in second for s in reorder]),
+        "moved_reworded_fixture_every_independent_vs_every_source": false_matches(
+            [(r["independent"], s["source"]) for r in moved for s in moved]),
     }
     if RAID.exists():
         same_title, different = raid_pairs()
@@ -159,6 +176,9 @@ def main():
     print(f"{'edit':>36} {'mean match %':>13} {'lowest %':>9}")
     for row in report["written_passages"]:
         print(f"{row['edit']:>36} {row['mean_match_coverage']:13.1f} {row['min_match_coverage']:9.1f}")
+    print("\nHand-written copies with clauses moved and words changed")
+    for row in report["moved_and_reworded"]:
+        print(f"{row['split']:>36} {row['mean_match_coverage']:13.1f} {row['min_match_coverage']:9.1f}")
     print("\nFalse matches between independently written texts")
     for name, row in report["false_matches"].items():
         print(f"{name:>42}: {row['with_any_match']}/{row['pairs']} pairs matched, max {row['max_match_coverage']:.1f}%")

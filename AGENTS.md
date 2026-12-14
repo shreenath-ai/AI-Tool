@@ -53,7 +53,7 @@ Detector status on 14 December: 3,184 human texts, 2,660 PERSUADE essays and 217
 
 1. Phi test batch: finish, check the seal, then tell Codex (in `runtime/overnight/codex-progress.md`) that task 1 below can start.
 2. Detector, validation only: train pilot C when Codex's new polished texts arrive, and try one stronger scorer aimed at polished text (for example, likelihood features from the local Qwen model). Report against the full gate, including every subgroup.
-3. Similarity: moved clauses that are also reworded (now 16–18% found), keeping 0 false matches on every negative set.
+3. Similarity: moved clauses that are also reworded. Done on 14 December (branch `claude/similarity-moved-reworded`, not merged): hand-written moved and reworded copies 71% → 91% found (held-out), synthetic moved + every 3rd/4th word 16–18% → 28–32%, 0 false matches on every negative set. See `README.md`.
 4. Merge and keep `eval/pilot-fixtures` green: Codex's `47cb7ea` (Humanizer 0 of 30 safe edits flagged) after a review; update the status table above.
 5. Hosting, once the founder has the Oracle account and a host name: install with `deploy/linux/`, HTTPS, re-run `scripts/load_test.py` there.
 6. Words students see: detector page and result card to match the final results; privacy notice and consent form once the founder decides (`docs/PILOT-PRIVACY.md`, Part C of `docs/STUDENT-WRITING-CONSENT.md`).

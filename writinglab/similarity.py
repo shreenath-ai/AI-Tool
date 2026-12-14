@@ -9,7 +9,7 @@ from collections import defaultdict
 from difflib import SequenceMatcher
 from .text import tokens, sha, TOKENIZER_VERSION, NORMALIZER_VERSION
 
-NEAR_VERSION = "near-match-v3"
+NEAR_VERSION = "near-match-v4"
 QUOTE_VERSION = "quote-citation-v1"
 SEED = 2            # words in a seed sequence (each seed needs a content word)
 GAP = 4             # unmatched words allowed between seeds
@@ -17,10 +17,11 @@ INDEL = 3           # words inserted or deleted between seeds
 DENSITY = 0.6       # identical words / words in the passage
 MIN_CONTENT = 6     # identical non-stopwords in the passage
 COMMON_SEED = 20    # a seed repeated more often in one source carries no evidence
-PIECE = 5           # identical words in a moved piece (joined pieces must still pass the passage rules)
+PIECE = 4           # identical words in a moved piece (joined pieces must still pass the passage rules)
 PIECE_CONTENT = 3   # identical non-stopwords in a moved piece
-JOIN_GAP = 4        # unmatched document words allowed between joined pieces
+JOIN_GAP = 8        # unmatched document words allowed between joined pieces
 MOVED_EXTRA = 4     # joined moved pieces need this many identical words more than one passage does
+WINDOW = 2.0        # source stretch used by joined pieces, as a multiple of the joined document passage
 HALF_DENSITY = 0.45 # identical-word share allowed for skip-pair passages, which need twice the evidence
 
 STOPWORDS = frozenset("""a an the and or but if then than so of in on at to for from by with without about into over
@@ -128,7 +129,7 @@ def compare(document, references, n=5, minimum=12):
             "configuration": {"version": "exact-jaccard-v2", "n": n, "minimum": minimum, "tokenizer": TOKENIZER_VERSION, "normalizer": NORMALIZER_VERSION,
                               "near": {"version": NEAR_VERSION, "seed": SEED, "gap": GAP, "indel": INDEL, "density": DENSITY,
                                        "min_content_words": MIN_CONTENT, "minimum": minimum, "piece": PIECE,
-                                       "piece_content_words": PIECE_CONTENT, "join_gap": JOIN_GAP,
+                                       "piece_content_words": PIECE_CONTENT, "join_gap": JOIN_GAP, "join_window": WINDOW,
                                        "moved_minimum": minimum + MOVED_EXTRA, "skip_pair_minimum": 2 * minimum,
                                        "skip_pair_content_words": 2 * MIN_CONTENT, "skip_pair_density": HALF_DENSITY},
                               "quotations": QUOTE_VERSION},
@@ -228,7 +229,7 @@ def join_moved_pieces(pieces):
     """Group pieces that follow each other closely in the document and come from one short stretch of the source.
 
     Each document word and each source word belongs to at most one piece of a group, and the stretch of source
-    used may be at most 1.5 times as long as the joined document passage (plus INDEL words), in any order.
+    used may be at most WINDOW times as long as the joined document passage (plus INDEL words), in any order.
     """
     chosen, taken = [], set()
     for piece in sorted(pieces, key=lambda p: (-len(p[4]), p[0])):
@@ -238,16 +239,22 @@ def join_moved_pieces(pieces):
     chosen.sort()
     groups = []
     for piece in chosen:
-        group = groups[-1] if groups else None
-        if group and piece[0] - max(p[1] for p in group) <= JOIN_GAP:
-            start, end = group[0][0], piece[1]
+        best = None
+        for group in groups:
+            end = max(p[1] for p in group)
+            if piece[0] - end > JOIN_GAP:
+                continue
             source_start = min([piece[2]] + [p[2] for p in group])
             source_end = max([piece[3]] + [p[3] for p in group])
             overlaps = any(piece[2] < p[3] and p[2] < piece[3] for p in group)
-            if not overlaps and source_end - source_start <= 1.5 * (end - start) + INDEL:
-                group.append(piece)
-                continue
-        groups.append([piece])
+            if not overlaps and source_end - source_start <= WINDOW * (piece[1] - group[0][0]) + INDEL:
+                size = sum(len(p[4]) for p in group)
+                if best is None or size > best[0]:
+                    best = (size, group)
+        if best:
+            best[1].append(piece)  # A piece that fits no open group starts its own; the others stay open.
+        else:
+            groups.append([piece])
     return groups
 
 
