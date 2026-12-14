@@ -127,3 +127,24 @@ def test_protected_phrase_cannot_be_overridden(owner, monkeypatch):
     run(job)
     response = owner.post('/api/revisions/'+job+'/accept', json={'reviewed': True, 'acknowledge_changes': True})
     assert response.status_code == 422 and 'PROTECTED_TEXT' in response.text
+
+
+def test_account_limit_is_configurable(owner, monkeypatch):
+    from writinglab import config
+    monkeypatch.setattr(config, "MAX_ACCOUNTS", 2)
+    invite = owner.post("/api/invites").json()["invite"]
+    with TestClient(app, headers={"Origin": "http://testserver"}) as second:
+        assert second.post('/api/register', json={"name": "second", "password": "another-long-password", "invite": invite}).status_code == 200
+    response = owner.post("/api/invites")
+    assert response.status_code == 409 and "2 accounts" in response.json()["detail"]
+    monkeypatch.setattr(config, "MAX_ACCOUNTS", 5)
+    assert owner.post("/api/invites").status_code == 200
+
+
+def test_account_limit_setting_is_checked():
+    import pytest
+    from writinglab import config
+    assert config.max_accounts("40") == 40
+    for bad in ("0", "501", "many"):
+        with pytest.raises(RuntimeError):
+            config.max_accounts(bad)

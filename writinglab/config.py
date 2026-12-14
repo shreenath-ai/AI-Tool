@@ -9,6 +9,21 @@ MAX_WORDS = 5000
 RETENTION_DAYS = 7
 LLAMA_URL = os.environ.get("WRITINGLAB_LLAMA_URL", "http://127.0.0.1:8081")
 SECURE_COOKIE = os.environ.get("WRITINGLAB_SECURE_COOKIE", "0") == "1"
+
+
+def max_accounts(value=None):
+    """Most accounts allowed in the pilot, owner included. Default 3; set WRITINGLAB_MAX_ACCOUNTS to raise it."""
+    raw = os.environ.get("WRITINGLAB_MAX_ACCOUNTS", "3") if value is None else value
+    try:
+        number = int(raw)
+    except (TypeError, ValueError):
+        raise RuntimeError("WRITINGLAB_MAX_ACCOUNTS must be a whole number.") from None
+    if not 1 <= number <= 500:
+        raise RuntimeError("WRITINGLAB_MAX_ACCOUNTS must be between 1 and 500.")
+    return number
+
+
+MAX_ACCOUNTS = max_accounts()
 LOCAL_HOSTS = ("127.0.0.1", "localhost", "testserver", "::1")
 ALLOWED_HOSTS = [h.strip() for h in os.environ.get("WRITINGLAB_ALLOWED_HOSTS", ",".join(LOCAL_HOSTS[:3])).split(",") if h.strip()]
 
