@@ -1,0 +1,42 @@
+{"id": "fresh-01-control", "kind": "control", "category": "allocation", "original": "The coastal site received gravel and the inland site received sand.", "revised": "Gravel went to the coastal site and sand to the inland site."}
+{"id": "fresh-01-error", "kind": "error", "category": "allocation", "original": "The coastal site received gravel and the inland site received sand.", "revised": "The coastal site received sand and the inland site received gravel."}
+{"id": "fresh-02-control", "kind": "control", "category": "allocation", "original": "Lina interviewed Omar after lunch.", "revised": "After lunch, Lina interviewed Omar."}
+{"id": "fresh-02-error", "kind": "error", "category": "allocation", "original": "Lina interviewed Omar after lunch.", "revised": "Omar interviewed Lina after lunch."}
+{"id": "fresh-03-control", "kind": "control", "category": "allocation", "original": "The lender reimbursed the borrower.", "revised": "The borrower was reimbursed by the lender."}
+{"id": "fresh-03-error", "kind": "error", "category": "allocation", "original": "The lender reimbursed the borrower.", "revised": "The borrower reimbursed the lender."}
+{"id": "fresh-04-control", "kind": "control", "category": "timing", "original": "Sampling began before the pumps stopped.", "revised": "The pumps stopped after sampling began."}
+{"id": "fresh-04-error", "kind": "error", "category": "timing", "original": "Sampling began before the pumps stopped.", "revised": "Sampling began after the pumps stopped."}
+{"id": "fresh-05-control", "kind": "control", "category": "timing", "original": "The survey closed on 17 March 2021.", "revised": "The survey closed on March 17, 2021."}
+{"id": "fresh-05-error", "kind": "error", "category": "timing", "original": "The survey closed on 17 March 2021.", "revised": "The survey closed on 17 March 2022."}
+{"id": "fresh-06-control", "kind": "control", "category": "timing", "original": "The baseline scan preceded treatment.", "revised": "Treatment followed the baseline scan."}
+{"id": "fresh-06-error", "kind": "error", "category": "timing", "original": "The baseline scan preceded treatment.", "revised": "The baseline scan followed treatment."}
+{"id": "fresh-07-control", "kind": "control", "category": "scope", "original": "Only commuters with permits could park.", "revised": "Parking was restricted to commuters with permits."}
+{"id": "fresh-07-error", "kind": "error", "category": "scope", "original": "Only commuters with permits could park.", "revised": "Commuters with or without permits could park."}
+{"id": "fresh-08-control", "kind": "control", "category": "scope", "original": "Most respondents rented flats.", "revised": "A majority of respondents rented flats."}
+{"id": "fresh-08-error", "kind": "error", "category": "scope", "original": "Most respondents rented flats.", "revised": "All respondents rented flats."}
+{"id": "fresh-09-control", "kind": "control", "category": "scope", "original": "No samples exceeded the limit.", "revised": "None of the samples exceeded the limit."}
+{"id": "fresh-09-error", "kind": "error", "category": "scope", "original": "No samples exceeded the limit.", "revised": "Some samples exceeded the limit."}
+{"id": "fresh-10-control", "kind": "control", "category": "certainty", "original": "The pattern is consistent with migration.", "revised": "Migration is compatible with the pattern."}
+{"id": "fresh-10-error", "kind": "error", "category": "certainty", "original": "The pattern is consistent with migration.", "revised": "The pattern proves migration."}
+{"id": "fresh-11-control", "kind": "control", "category": "certainty", "original": "A sensor fault could explain the spike.", "revised": "The spike could be explained by a sensor fault."}
+{"id": "fresh-11-error", "kind": "error", "category": "certainty", "original": "A sensor fault could explain the spike.", "revised": "A sensor fault explains the spike."}
+{"id": "fresh-12-control", "kind": "control", "category": "certainty", "original": "We found no evidence of leakage.", "revised": "We detected no evidence of leakage."}
+{"id": "fresh-12-error", "kind": "error", "category": "certainty", "original": "We found no evidence of leakage.", "revised": "We proved there was no leakage."}
+{"id": "fresh-13-control", "kind": "control", "category": "quantity", "original": "Median waiting time was 14 days.", "revised": "The median wait was 14 days."}
+{"id": "fresh-13-error", "kind": "error", "category": "quantity", "original": "Median waiting time was 14 days.", "revised": "Mean waiting time was 14 days."}
+{"id": "fresh-14-control", "kind": "control", "category": "quantity", "original": "Each vial held 8 mg of powder.", "revised": "Each vial contained 8 mg of powder."}
+{"id": "fresh-14-error", "kind": "error", "category": "quantity", "original": "Each vial held 8 mg of powder.", "revised": "Each vial held 8 g of powder."}
+{"id": "fresh-15-control", "kind": "control", "category": "quantity", "original": "The rate rose from 3% to 7%.", "revised": "The rate increased from 3% to 7%."}
+{"id": "fresh-15-error", "kind": "error", "category": "quantity", "original": "The rate rose from 3% to 7%.", "revised": "The rate rose from 7% to 3%."}
+{"id": "fresh-16-control", "kind": "control", "category": "attribution", "original": "Rao [12] disputed the estimate.", "revised": "The estimate was disputed by Rao [12]."}
+{"id": "fresh-16-error", "kind": "error", "category": "attribution", "original": "Rao [12] disputed the estimate.", "revised": "Rao [21] disputed the estimate."}
+{"id": "fresh-17-control", "kind": "control", "category": "attribution", "original": "The committee rejected the request. Funding continued.", "revised": "Funding continued. The committee rejected the request."}
+{"id": "fresh-17-error", "kind": "error", "category": "attribution", "original": "The committee rejected the request. Funding continued.", "revised": "The committee approved the request. Funding continued."}
+{"id": "fresh-18-control", "kind": "control", "category": "attribution", "original": "The appendix credits Martin with data collection.", "revised": "Martin is credited in the appendix with collecting data."}
+{"id": "fresh-18-error", "kind": "error", "category": "attribution", "original": "The appendix credits Martin with data collection.", "revised": "The appendix credits Morgan with data collection."}
+{"id": "fresh-19-control", "kind": "control", "category": "relation", "original": "Rainfall predicted crop loss.", "revised": "Crop loss was predicted by rainfall."}
+{"id": "fresh-19-error", "kind": "error", "category": "relation", "original": "Rainfall predicted crop loss.", "revised": "Rainfall caused crop loss."}
+{"id": "fresh-20-control", "kind": "control", "category": "relation", "original": "The device worked indoors. It failed outside.", "revised": "The device worked indoors but failed outside."}
+{"id": "fresh-20-error", "kind": "error", "category": "relation", "original": "The device worked indoors. It failed outside.", "revised": "The device failed indoors but worked outside."}
+{"id": "fresh-21-control", "kind": "control", "category": "relation", "original": "As salinity rose, survival declined.", "revised": "Survival fell as salinity increased."}
+{"id": "fresh-21-error", "kind": "error", "category": "relation", "original": "As salinity rose, survival declined.", "revised": "As salinity rose, survival increased."}
