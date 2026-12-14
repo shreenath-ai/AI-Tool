@@ -64,7 +64,7 @@ OBSERVATION = re.compile(
 EVIDENCE = re.compile(
     r"\b(data|evidence|readings?|observations?|findings?|results?|estimates?|figures?|"
     r"measurements?|analys[ie]s|reports?|records?|studies|study|samples?) "
-    r"(?:suggests?|points? to(?: the possibility)?)\b"
+    r"((?:(?:may|might|could) )?)(?:suggests?|points? to(?: the possibility)?)\b"
 )
 PAST_POSSIBILITY = re.compile(
     r"it is possible that ([\w '-]+?) (?:was|were) ([\w '-]+)([.!?]?)"
@@ -78,7 +78,7 @@ def normalize_claim(text):
     text = re.sub(r"\b[a-z]+n't\b", lambda m: NEGATIVE_FORMS.get(m[0], m[0]), text)
     text = re.sub(r"\b(?:(?:is |are |am )?not able to|can not)\b", "cannot", text)
     text = OBSERVATION.sub("did not ", text)
-    text = EVIDENCE.sub(r"\1 suggest", text)
+    text = EVIDENCE.sub(r"\1 \2suggest", text)
     # Restrict tense changes to a single past-state clause. A bare "may"
     # could instead give permission, and "must" must never be equivalent.
     if not re.search(r"\b(?:and|or|but|if|unless|because|while)\b", text):
