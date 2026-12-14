@@ -17,3 +17,11 @@ Repeat with validation and then test. Use no more workers than local server slot
 Re-run an interrupted command with the same range. Existing validated rows are skipped. Inspect .rejected reason files for unusable candidates. Correct configuration or model failures before continuing. Overlapping sealed test batches are refused. For additional batches choose a disjoint offset. Never add training data after test generation without revisiting cross-split duplicate checks.
 
 Only the verified test requests may be used for generation. The runner stages test rows separately and invokes the project's seal-ai command, which checks for overlap with train and validation and writes a single immutable batch. No training script may read test data. The founder controls any future final evaluation.
+
+## Validation-only baseline
+
+    python scripts/train_detector_v2.py --data D:\Codex\WritingLab\datasets\detector-v2 --model D:\Codex\WritingLab\models\detector-v2-pilot --validate
+
+Use a fresh destination outside the deployed detector folder. The trainer reads only train and validation through load_split. It pairs each generated example with the source by group and hash, checks for overlap and gives each topic equal weight per class. Validation retains all human records, including subjects and lengths outside the generation panel. Check per-source metrics for that distribution shift.
+
+The validation step calls scripts/eval_detector.py with --split validation --choose-threshold, saves the threshold to manifest.json, then repeats the same selection to check reproducibility with the updated artifact fingerprint. It does not read or score the sealed test. Validation performance is a development result. No score enables flags or a public release.
