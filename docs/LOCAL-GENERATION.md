@@ -25,3 +25,11 @@ Only the verified test requests may be used for generation. The runner stages te
 Use a fresh destination outside the deployed detector folder. The trainer reads only train and validation through load_split. It pairs each generated example with the source by group and hash, checks for overlap and gives each topic equal weight per class. Validation retains all human records, including subjects and lengths outside the generation panel. Check per-source metrics for that distribution shift.
 
 The validation step calls scripts/eval_detector.py with --split validation --choose-threshold, saves the threshold to manifest.json, then repeats the same selection to check reproducibility with the updated artifact fingerprint. It does not read or score the sealed test. Validation performance is a development result. No score enables flags or a public release.
+
+## Held-out Phi batch
+
+Use the same 110 test requests and generation settings as the Qwen batch. The CPU quantization is bartowski/Phi-3.5-mini-instruct-GGUF, revision 6d70da17e749a471ccb62ade694486011a75cda3, file Phi-3.5-mini-instruct-Q4_K_M.gguf. The runner checks the actual llama.cpp model path and file digest. Load only on the dedicated port 18082, keeping the interactive services untouched.
+
+    python scripts/generate_detector.py --lab D:\Codex\WritingLab --data D:\Codex\WritingLab\datasets\detector-v2 --split test --family phi --groups 110 --workers 2
+
+Phi is forbidden in train and validation. Test generation consumes only the verified request list. The seal-ai operation is separate from opening the test for scoring. Do not select thresholds on this batch or inspect its predictions.

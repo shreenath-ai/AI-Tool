@@ -82,3 +82,21 @@ def test_tamper_checks(data):
     (data / "test/OPENED.json").write_text("{}", encoding="utf-8")
     with pytest.raises(dd.SealedError):
         list(gen.requests_for(data, "train"))
+
+
+@pytest.mark.parametrize("split", ["train", "validation"])
+def test_phi_is_never_used_for_development(data, split):
+    with pytest.raises(ValueError, match="reserved"):
+        gen.run(data, split, None, {"weights_sha256": gen.PHI_WEIGHTS}, 1, family="phi")
+
+
+def test_phi_and_qwen_same_groups_independent_seals(data):
+    with fake_client(DRAFT) as c:
+        gen.run(data, "test", c, {}, 1)
+        gen.run(data, "test", c, {"weights_sha256":gen.PHI_WEIGHTS}, 1, family="phi")
+    manifest = dd.verify_sealed(data)
+    assert len(manifest["added"]) == 2
+    rows = dd.read_jsonl(data / "test/ai-phi-v1-0-1.jsonl")
+    assert len(rows) == 2
+    assert all(r["family"] == "phi" and r["model_licence"] == "MIT" for r in rows)
+    assert not (data / "test/OPENED.json").exists()
