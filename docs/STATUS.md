@@ -1,6 +1,17 @@
 # Implementation status
 
-Prepared 7 December 2026. All three capabilities exist in the local research build. This is not a statement that all public-launch gates have passed.
+Prepared 7 December 2026, with an update for 14 December below. All three capabilities exist in the local research build. This is not a statement that all public-launch gates have passed. The current plan and launch-blocker table are in `AGENTS.md`.
+
+## Update, 14 December 2026
+
+- **Similarity:** near matches and quotes are handled, and moved clauses that are also reworded are now found more often (hand-written held-out copies 71% → 91%), with 0 false matches on every negative set.
+- **Humanizer:** clear warnings when a rewrite may change meaning. On the seeded set, 0 of 30 safe edits are flagged. Codex has a fresh, unseen set of safe and harmful edits; it is kept off this public repository.
+- **Safety:** the parser and URL fetcher run in a separate limited process. A low-privilege service account is still needed on the real host.
+- **Capacity:** load-tested with 1–20 students at once on 2 CPUs with 0 failures. Revisions run one at a time, and waiting students see their place in the queue. The account limit (`WRITINGLAB_MAX_ACCOUNTS`, default 3) and an optional daily revision limit are settings.
+- **Hosting:** the deployment kit (`deploy/linux/`) is tested on a local Ubuntu 24.04 system. The founder chose Oracle Cloud Always Free (London region); setup steps are in `docs/ORACLE-SETUP.md`. The server and host name do not exist yet.
+- **Privacy and consent:** drafts are written. The founder lives in Germany, so GDPR applies to the operator; the consent form and privacy notice need a GDPR check before any student writing is collected.
+- **Detector:** work continues on its own branch and is not part of this update. It remains experimental and is not ready.
+- **Checks:** 271 automated tests pass, along with the Humanizer, similarity and offline browser checks.
 
 ## Implemented
 
