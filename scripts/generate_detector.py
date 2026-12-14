@@ -127,7 +127,20 @@ def publish(path, row):
         temp.unlink(missing_ok=True)
 
 
-def run(root, split, client, provenance, groups, offset=0, workers=1, family=FAMILY):
+def polish_requests(root, split):
+    """One verified source per development group with no existing AI variant."""
+    if split not in ("train", "validation"):
+        raise ValueError("Development splits only")
+    used = {r["group"] for r in dd.load_split(root, split) if r["label"] == 1}
+    selected = []
+    for request, licence in sorted(requests_for(root, split), key=lambda pair: pair[0]["human_id"]):
+        if request["group"] not in used:
+            used.add(request["group"])
+            selected.append((request, licence))
+    return selected
+
+
+def run(root, split, client, provenance, groups, offset=0, workers=1, family=FAMILY, *, polish_missing=False):
     """Fixed-size, disjoint slices of one deterministic ordering, with resumable staging."""
     if family not in (FAMILY, HELD_OUT) or (family == HELD_OUT and split != "test"):
         raise ValueError("Phi is reserved for test groups")
@@ -139,13 +152,20 @@ def run(root, split, client, provenance, groups, offset=0, workers=1, family=FAM
         raise ValueError("Use one to four local slots")
     if groups < 1 or offset < 0:
         raise ValueError("A positive generation limit is required.")
-    # First CPU pilot: a common length range across all splits. No model outputs
-    # or scores influence the choice. This panel cannot assess long-form prose.
-    requests = sorted((pair for pair in requests_for(root, split)
-                       if pair[0]["human_id"].startswith("arxiv:") and 80 <= pair[0]["words"] <= 180),
-                      key=lambda pair: sha("qwen-pilot-v1:" + pair[0]["group"]))[offset:offset+groups]
-    if not requests:
-        raise ValueError("No verified requests")
+    if polish_missing:
+        if family != FAMILY or offset:
+            raise ValueError("Missing groups require Qwen and zero offset")
+        requests = polish_requests(root, split)[:groups]
+        if not requests:
+            return 0, 0, 0
+    else:
+        # First CPU pilot: a common length range across all splits. No model outputs
+        # or scores influence the choice. This panel cannot assess long-form prose.
+        requests = sorted((pair for pair in requests_for(root, split)
+                           if pair[0]["human_id"].startswith("arxiv:") and 80 <= pair[0]["words"] <= 180),
+                          key=lambda pair: sha("qwen-pilot-v1:" + pair[0]["group"]))[offset:offset+groups]
+        if not requests:
+            raise ValueError("No verified requests")
     label = f"{family}-v1-{offset}-{groups}"
     directory = root / "generated" / split
     if split == "test":
@@ -165,7 +185,7 @@ def run(root, split, client, provenance, groups, offset=0, workers=1, family=FAM
     jobs = []
     skipped = rejected = saved = 0
     for request, licence in requests:
-        for variant in dd.VARIANTS:
+        for variant in (("polish",) if polish_missing else dd.VARIANTS):
             key = f"{request['human_id']}:{slug}:{variant}"
             payload = dict(SETTINGS, model="local-rewriter", messages=messages(request, variant),
                            max_tokens=min(2304, 3 * request["words"] + 100))
@@ -236,14 +256,22 @@ def main():
     parser.add_argument("--groups", type=int, default=1, help="Up to two calls per group")
     parser.add_argument("--workers", type=int, default=1, choices=range(1, 5))
     parser.add_argument("--offset", type=int, default=0)
+    parser.add_argument("--polish-missing", action="store_true")
     args = parser.parse_args()
+    if args.polish_missing:
+        if args.split == "test" or args.family != FAMILY or args.offset:
+            parser.error("Use Qwen train/validation with zero offset")
+        progress = args.lab / "runtime/overnight/codex-progress.md"
+        if "Sealed ai-phi-v1-0-110.jsonl" not in progress.read_text(encoding="utf-8"):
+            parser.error("Awaiting seal confirmation")
     if args.family == HELD_OUT and args.split != "test":
         parser.error("Phi is reserved for test groups")
     key = (args.lab / "runtime/overnight/codex-llama.key").read_text(encoding="utf-8").strip()
     with httpx.Client(base_url="http://127.0.0.1:18082", timeout=240, trust_env=False,
                       follow_redirects=False, headers={"Authorization": "Bearer " + key}) as client:
         provenance = verify_model(client, args.lab, args.family)
-        saved, skipped, rejected = run(args.data, args.split, client, provenance, args.groups, args.offset, args.workers, args.family)
+        saved, skipped, rejected = run(args.data, args.split, client, provenance, args.groups, args.offset, args.workers, args.family,
+                                       polish_missing=args.polish_missing)
     print(f"{args.split}: saved {saved}, already present {skipped}, rejected {rejected}")
     return 0 if saved + skipped else 1
 

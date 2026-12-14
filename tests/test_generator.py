@@ -100,3 +100,21 @@ def test_phi_and_qwen_same_groups_independent_seals(data):
     assert len(rows) == 2
     assert all(r["family"] == "phi" and r["model_licence"] == "MIT" for r in rows)
     assert not (data / "test/OPENED.json").exists()
+
+
+def test_polish_missing_groups_only(data):
+    with fake_client(DRAFT) as client:
+        for split in ("train", "validation"):
+            assert gen.run(data, split, client, {}, 5, polish_missing=True) == (1, 0, 0)
+            assert gen.run(data, split, client, {}, 5, polish_missing=True) == (0, 0, 0)
+            assert [r["variant"] for r in dd.load_split(data, split)] == ["original", "polish"]
+    with pytest.raises(ValueError, match="Development"):
+        gen.polish_requests(data, "test")
+
+
+def test_polish_selection(monkeypatch):
+    monkeypatch.setattr(dd, "load_split", lambda *_: [{"group": "used", "label": 1, "variant": "write"}])
+    pairs = [({"human_id": key, "group": group}, "CC-BY-4.0")
+             for key, group in [("arxiv:a", "used"), ("pmc:b", "new"), ("pmc:c", "new")]]
+    monkeypatch.setattr(gen, "requests_for", lambda *_: iter(pairs))
+    assert gen.polish_requests(None, "validation") == [pairs[1]]
