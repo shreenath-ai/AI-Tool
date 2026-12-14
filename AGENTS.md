@@ -10,6 +10,7 @@ An invite-only beta on a real website by **1 January 2027**, for international s
 
 - All three tools ship: **AI detector, similarity check, humanizer**. Do not drop or hide one.
 - **Free only.** No paid server, API or service. Keep pay-as-you-go disabled everywhere.
+- **Detector: open-weight models only** (14 December). No ChatGPT, Claude or Gemini output in training or testing. The detector page must say its results on those models are unknown.
 
 ## Rules
 

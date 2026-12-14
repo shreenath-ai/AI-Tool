@@ -23,7 +23,7 @@ The current detector found 2 of 39 AI-written test documents, and the rights to 
 | AI, same topics | Abstracts and paragraphs written by open-weight models from the **title** of each human item (and a "polish this text" variant) | Model licence (Qwen: Apache-2.0) | Paired by topic, so the model can't just learn subjects. Generated locally, for free. |
 | Human, non-native student English | No clearly permitted corpus found yet (PERSUADE and ELLIPSE appear to be non-commercial) | — | **Founder:** accept a non-commercial corpus for evaluation only, or collect writing with explicit, separate consent. Needed to measure false alarms on our actual users. |
 
-Proprietary chat models (ChatGPT, Claude, Gemini) are what students mostly use. Their free tiers have terms that may restrict this use. **Founder:** decide whether to include any, after reading their terms. Without them, results on those models are unknown, and the site must say so.
+Proprietary chat models (ChatGPT, Claude, Gemini) are what students mostly use. Their free tiers have terms that may restrict this use. **Founder decision (14 December): open-weight models only.** No proprietary chat-model output is generated or used. So results on ChatGPT, Claude and Gemini text are unknown, and the detector page must say so in plain words next to the "experimental" label.
 
 ## Splits (decided before training)
 
