@@ -61,3 +61,15 @@ def test_safe_rewording_does_not_override_verbatim_protection():
     before, after = SAFE[0]
     assert any(c["category"] == "protected_text" for c in check(before, after, ["suggest"])["changes"])
     assert any(c["category"] == "quotations" for c in check(f'"{before}"', f'"{after}"')["changes"])
+
+
+@pytest.mark.parametrize("modal", ["may", "might", "could"])
+def test_modal_preserved_in_evidence_paraphrase(modal):
+    before = f"The readings {modal} suggest elevated pressure."
+    after = f"The readings {modal} point to elevated pressure."
+    assert not check(before, after)["changes"]
+    assert not check(after, before)["changes"]
+    for changed in [after.replace(modal + " ", ""), after.replace(modal, "must"),
+                    after.replace("elevated", "reduced")]:
+        assert any(c["category"] == "qualifiers" for c in check(before, changed)["changes"])
+    assert any(c["category"] == "protected_text" for c in check(before, after, ["suggest"])["changes"])
