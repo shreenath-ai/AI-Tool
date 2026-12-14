@@ -127,6 +127,8 @@ Codex's `scripts/train_detector_v2.py` (branch `codex/detector-generation`, comm
 | Caught: human text "polished" by Qwen | 7 of 103 documents (95% range 3-14%) |
 | Passage AUROC | 0.87 |
 
+**Pilot B** (`scripts/train_detector_v2_all_human.py`, Claude Code, `models/detector-v2-pilot-2`): same features, but trained on every human training document (1,497 arXiv + 425 PMC) as well as the 217 Qwen documents, with both classes weighted equally. Validation threshold **0.439**. Same false alarms (3 of 686 passages, 3 of 399 documents), polished text caught **20 of 103** (was 7), written-from-title 109 of 109, passage AUROC **0.95** (was 0.87). Pilot B is the better candidate; neither model has been run on the sealed test.
+
 What it means: written-from-title text is easy here, probably partly because it differs from real abstracts in ways that will not hold for other generators. Polished human text, which is the realistic case for students, is almost never caught. The upper bound is above 1%, so this model would not pass the gate even before the held-out Phi test. Next: more training data (all human training documents, PMC paragraphs, more polished examples, a second open-weight family for training), then train a new model folder and choose its threshold on validation again.
 
 ## Gate before the detector goes on the site

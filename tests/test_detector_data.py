@@ -396,3 +396,17 @@ def test_jsonl_round_trip_keeps_unusual_line_separators(tmp_path):
     path = tmp_path / "rows.jsonl"
     path.write_text(dd.jsonl_text(rows), encoding="utf-8", newline="\n")
     assert dd.read_jsonl(path) == rows
+
+
+def test_all_human_training_weights_balance_classes():
+    sys.path.insert(0, str(ROOT / "scripts"))
+    import train_detector_v2_all_human as tr
+    rows = [{"label": 0, "text": prose(i, 130)} for i in range(6)] + [{"label": 1, "text": prose(900, 260)}]
+    items = list(tr.weighted_passages(rows))
+    by_label = {0: 0.0, 1: 0.0}
+    for _, label, weight in items:
+        by_label[label] += weight
+    assert by_label[0] == pytest.approx(1.0) and by_label[1] == pytest.approx(1.0)
+    assert sum(1 for _, label, _ in items if label == 1) == 2  # one long AI text, two passages sharing its weight
+    with pytest.raises(ValueError):
+        list(tr.weighted_passages(rows[:3]))
