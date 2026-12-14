@@ -48,7 +48,7 @@ Hosting choice (proposed): Oracle Cloud Always Free Arm server (2 OCPU, 12 GB, u
 Codex is back from about 05:53 on 13 December. Before the detector, finish the remaining Humanizer and similarity work, then start the detector together using `docs/DETECTOR-PLAN.md`.
 
 1. Codex: review the latest merges into `eval/pilot-fixtures` (hosting kit, Humanizer sentence-opener fix, detector plan) and report problems before building on them.
-2. Similarity (Claude Code): done on 13 December. Every 3rd word changed is now found (97%) and neighbouring-word swaps (88%), with 0 false matches. Still missed: every 2nd word changed, reordered clauses, synonym-heavy paraphrase.
+2. Similarity (Claude Code): done on 13 December; moved clauses and every 2nd word changed added on 14 December (branch `claude/similarity-reorder-15babf`, not merged). Hand-written moved clauses 25% → 75%, every 2nd word changed 0% → 76%, 0 false matches on every negative set. Still missed: synonym-heavy paraphrase, moved clauses that are also heavily reworded, short passages with every 2nd word changed. See `README.md`.
 3. Humanizer (Codex): 3 of 30 safe paraphrases still raise warnings. Study the causes on new examples, not by tuning against `tests/fixtures/preservation_seeded.jsonl`.
 4. Detector: follow the split in `docs/DETECTOR-PLAN.md`. Founder decisions listed there come first.
 

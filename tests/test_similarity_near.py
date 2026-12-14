@@ -1,6 +1,7 @@
 """Close rewording, quotation and reference-list rules for similarity."""
 import json
 import random
+import re
 from pathlib import Path
 
 import pytest
@@ -59,9 +60,16 @@ def test_every_third_word_changed_is_found():
     assert compare(replace_every(SOURCE, 3), ref(SOURCE))["match_coverage"] > 90
 
 
-def test_every_second_word_changed_is_not_found():
-    # Documented limit: half the words changed is below the 60% identity rule.
+def test_every_second_word_changed_in_a_short_passage_is_not_found():
+    # Half the words changed needs 24 identical words; this 38-word passage keeps only 19.
     assert compare(replace_every(SOURCE, 2), ref(SOURCE))["match_coverage"] == 0
+
+
+def test_every_second_word_changed_in_a_longer_passage_is_found():
+    for row in jsonl("similarity_reorder.jsonl"):
+        r = compare(replace_every(row["source"], 2), ref(row["source"]))
+        assert r["coverage"] == 0
+        assert r["match_coverage"] > 40, row["id"]
 
 
 def test_neighbouring_word_swaps_are_found():
@@ -77,11 +85,71 @@ def test_shuffled_words_are_not_a_match():
     assert compare(" ".join(words), ref(SOURCE))["match_coverage"] == 0
 
 
-def test_independent_same_topic_texts_do_not_match():
-    for row in jsonl("similarity_independent.jsonl"):
+@pytest.mark.parametrize("name", ["similarity_independent.jsonl", "similarity_independent_2.jsonl"])
+def test_independent_same_topic_texts_do_not_match(name):
+    for row in jsonl(name):
         r = compare(row["document"], ref(row["source"]))
         assert r["match_coverage"] == 0, row["id"]
         assert r["coverage"] == 0, row["id"]
+
+
+def test_independent_texts_do_not_match_any_written_source():
+    sources = [row["source"] for row in jsonl("similarity_reorder.jsonl")]
+    for row in jsonl("similarity_independent_2.jsonl"):
+        r = compare(row["document"], [{"id": str(k), "text": text} for k, text in enumerate(sources)])
+        assert r["match_coverage"] == 0, row["id"]
+
+
+def test_moved_clauses_are_found():
+    scores = []
+    for row in jsonl("similarity_reorder.jsonl"):
+        r = compare(row["reordered"], ref(row["source"]))
+        assert r["match_coverage"] > 40, row["id"]
+        scores.append(r["match_coverage"])
+    assert sum(scores) / len(scores) > 70
+
+
+def test_moved_clauses_are_marked_reordered():
+    row = jsonl("similarity_reorder.jsonl")[5]  # canteen: short clauses moved within sentences
+    r = compare(row["reordered"], ref(row["source"]))
+    moved = [m for m in r["matches"] if m.get("reordered")]
+    assert moved and all(m["kind"] == "near" and m["identical_words"] >= 16 for m in moved)
+    assert r["match_coverage"] > 2 * r["coverage"]
+
+
+def test_sentence_order_with_word_changes_is_found():
+    for row in jsonl("similarity_reorder.jsonl"):
+        sentences = re.split(r"(?<=[.!?])\s+", row["source"])
+        assert compare(replace_every(" ".join(reversed(sentences)), 3), ref(row["source"]))["match_coverage"] > 60, row["id"]
+
+
+TRIAL = ("A pilot programme in nine rural clinics trained nurses to use a phone app for checking blood pressure at home "
+         "visits, and patients received text reminders about their medicine every morning.")
+
+
+def test_two_short_moved_pieces_need_extra_evidence():
+    # Two clauses of 7 identical words each, swapped: 14 identical words is below the 16 needed for moved pieces.
+    first, second = "trained nurses to use a phone app", "patients received text reminders about their medicine"
+    document = f"In our study {second} while staff {first} during each visit."
+    assert compare(document, ref(TRIAL))["match_coverage"] == 0
+    longer = (f"In our study patients received text reminders about their medicine every morning, and in nine rural "
+              f"clinics the programme {first} for checking blood pressure at home visits.")
+    assert compare(longer, ref(TRIAL))["match_coverage"] > 50
+
+
+def test_stock_phrase_next_to_shared_title_term_is_not_a_match():
+    source = ("Early wildfire smoke detection from tower cameras is difficult in hazy weather. In this paper, we propose "
+              "a novel method that combines motion cues with colour statistics and test it on footage from two seasons.")
+    document = ("In this paper, we propose a novel graph attention network for early wildfire smoke detection from tower "
+                "cameras, trained on a public benchmark and evaluated against three baselines.")
+    assert compare(document, ref(source))["match_coverage"] == 0
+
+
+def test_shuffled_clause_fragments_of_three_words_are_not_a_match():
+    words = SOURCE.split()
+    chunks = [" ".join(words[i:i + 3]) for i in range(0, len(words), 3)]
+    random.Random(5).shuffle(chunks)
+    assert compare(" ".join(chunks), ref(SOURCE))["match_coverage"] == 0
 
 
 def test_short_stock_phrase_with_insertions_is_not_a_match():
@@ -156,3 +224,13 @@ def test_highlight_spans_mark_each_kind():
 def test_no_sources_gives_no_match_coverage():
     assert compare(SOURCE, [])["match_coverage"] is None
     assert compare("", ref(SOURCE))["match_coverage"] is None
+
+
+def test_a_passage_is_reported_once():
+    # Skip pairs and moved pieces also find ordinary close rewording; it must not be listed twice.
+    row = jsonl("similarity_reorder.jsonl")[0]
+    for document in (replace_every(row["source"], 3), replace_every(row["source"], 4)):
+        r = compare(document, ref(row["source"]))
+        spans = [(m["start"], m["end"]) for m in r["matches"]]
+        assert not any(a <= c and d <= b and (a, b) != (c, d) for a, b in spans for c, d in spans)
+        assert len(spans) == len(set(spans))
