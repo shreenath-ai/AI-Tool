@@ -57,14 +57,15 @@ Codex is back from about 05:53 on 13 December. Before the detector, finish the r
 
 ## Who does what
 
-From 13 December, Claude Code also covers Codex's areas while Codex is out of usage limits (founder's decision). When Codex returns, it should start from the latest `eval/pilot-fixtures`.
+**Founder's decision, 14 December: Claude Code does about 70% of the work, Codex about 30%.** Claude Code may edit Codex's former areas (including `static/`) to keep this split.
 
-| Claude Code | Codex (paused) |
+| Claude Code (~70%) | Codex (~30%) |
 |---|---|
-| Security fixes | Humanizer warnings (done) |
-| Near-match and quote-aware similarity | Page design and wording (`static/`) |
-| Hosting setup | Privacy notice draft (done) |
-| Detector retraining, once permitted data exists | |
+| Detector data, splits, sealed test, evaluation (done) | Local AI-text generation runner (done) and generating batches |
+| Detector training runs and the validation-only threshold | Sealing generated test batches, including the held-out Phi family |
+| Detector page wording ("experimental", results on proprietary models unknown) | Humanizer warnings (done: 1 of 30 safe edits flagged) |
+| Similarity, capacity and queue fixes, security, hosting | Reviews of Claude Code's branches when asked |
+| Student testing week pack, privacy and consent drafts, reports | |
 
 Proposed extra, not yet confirmed by the founder: a downloadable record of the edits a student accepted.
 

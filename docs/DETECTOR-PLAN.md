@@ -115,6 +115,20 @@ What this means for the gate: with 0 false alarms the 95% upper bound is about 0
 
 If Codex picks a different held-out family than `phi`, do it before any generation: delete the unopened `test/` folder and `splits.json`, change `SPLIT_CONFIG`, and run `split` again. The human split does not change.
 
+### First pilot model: validation results only (14 December, about 02:45)
+
+Codex's `scripts/train_detector_v2.py` (branch `codex/detector-generation`, commit 64c122b), run by Claude Code into `models/detector-v2-pilot-1` (gitignored). TF-IDF + logistic regression, trained on 111 arXiv topics that have Qwen pairs (111 human, 110 written-from-title, 107 polished; 335 passages). PMC and human-only training groups were not used. Threshold chosen on validation only: **0.577**. The sealed test was not opened.
+
+| Validation (399 human documents, 212 Qwen documents) | Result |
+|---|---|
+| False alarms, human passages | 3 of 686 (0.44%; 95% upper bound 1.13%) |
+| False alarms, human documents | 3 of 399 (0.75%; 95% upper bound 1.93%): 2 arXiv, 1 PMC |
+| Caught: Qwen text written from the title | 109 of 109 documents |
+| Caught: human text "polished" by Qwen | 7 of 103 documents (95% range 3-14%) |
+| Passage AUROC | 0.87 |
+
+What it means: written-from-title text is easy here, probably partly because it differs from real abstracts in ways that will not hold for other generators. Polished human text, which is the realistic case for students, is almost never caught. The upper bound is above 1%, so this model would not pass the gate even before the held-out Phi test. Next: more training data (all human training documents, PMC paragraphs, more polished examples, a second open-weight family for training), then train a new model folder and choose its threshold on validation again.
+
 ## Gate before the detector goes on the site
 
 Measured on the sealed test set, per passage and per document:
