@@ -14,7 +14,7 @@ Plain English on purpose: many readers are not native speakers.
 
 > **Help us test a writing tool: share one piece of your own writing**
 >
-> **Who we are.** Writing Lab is a free writing tool for international students, run by [FOUNDER NAME], India. Contact: [CONTACT EMAIL].
+> **Who we are.** Writing Lab is a free writing tool for international students, run by [FOUNDER NAME], Germany. Contact: [CONTACT EMAIL].
 >
 > **What we are asking.** We are testing an experimental AI detector. We want to check that it does **not** wrongly say a student's own writing was made by AI. For this we need real writing by students who write in English as a second language.
 >
@@ -89,8 +89,8 @@ Free tools only. Keep this outside the Writing Lab app: normal app uploads are n
 
 Decided on 14 December 2026:
 
-- Run by the founder, in India, with a new project email (to create; fill in [CONTACT EMAIL] and [FOUNDER NAME]). Team size [NUMBER] still to fill in.
-- Students mainly studying abroad (UK/EU, USA/Canada/Australia), some in India. Server in London. Because of UK/EU (GDPR), have the form checked before collecting.
+- Run by the founder, who lives in Germany (GDPR applies to the operator), with a new project email (to create; fill in [CONTACT EMAIL] and [FOUNDER NAME]). Team size [NUMBER] still to fill in.
+- Students mainly studying abroad (UK/EU, USA/Canada/Australia), some in India. Server in London. Because the operator is in the EU, GDPR applies: have the form checked before collecting.
 - 18 or older only.
 - Delete everything on 28 February 2027, the final report date; students can withdraw until then.
 - Do not ask first language or English level (removed from the form). Fairness by first language can then only be checked on the PERSUADE essays, not on our own students.

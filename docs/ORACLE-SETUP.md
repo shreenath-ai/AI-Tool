@@ -6,7 +6,7 @@ Decided 14 December 2026. You do these steps yourself: Claude never creates acco
 
 1. Go to oracle.com/cloud/free and choose **Start for free**.
 2. Use a project email if you have one. Oracle asks for a card to check your identity. It does not charge it on the free tier.
-3. **Home region: UK South (London)** (decided 14 December; most students study abroad). You cannot change it later. If London has no free server, try Frankfurt or Amsterdam. An Indian card and address are fine with a London region: use a credit card with international online payments turned on.
+3. **Home region: UK South (London)** (decided 14 December; most students study abroad). You cannot change it later. If London has no free server, try Frankfurt or Amsterdam. Billing country and card must match: the founder lives in Germany, so use the German card with Billing Country Germany. The billing country does not change the server region.
 4. Never click **Upgrade to Pay As You Go**. Our rule is free only.
 
 ## 2. Create the server
