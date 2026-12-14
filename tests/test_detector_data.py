@@ -320,3 +320,43 @@ def test_eval_script_refuses_test_without_final_and_opens_once(sealed, monkeypat
     (model / "manifest.json").write_text(json.dumps({"passage_threshold": 0.4}), encoding="utf-8")
     with pytest.raises(dd.SealedError):
         eval_detector.main(common + ["--split", "test", "--final"])
+
+
+def student(code, tools=("none",), words=320, seed=None):
+    return {"code": code, "text": prose(seed if seed is not None else 500 + int(code[-2:]), words), "tools": list(tools),
+            "written": "2023_or_later", "subject": "business"}
+
+
+def test_student_texts_filtered_sealed_and_withdrawable(sealed):
+    root, _, _ = sealed
+    rows = [student("SW-01"), student("SW-02", ("grammar", "spell")), student("SW-03", ("ai",)),
+            student("SW-04", ("not_sure",)), student("SW-05", words=100), student("SW-06"),
+            student("SW-07", ()), {**student("SW-08"), "text": student("SW-01")["text"]}]
+    consent = {f"SW-0{i}": "active" for i in range(1, 9)} | {"SW-06": "withdrawn"}
+    kept, left_out = dd.student_records(rows, consent)
+    assert [r["code"] for r in kept] == ["SW-01", "SW-02"]
+    assert kept[1]["tools"] == "grammar" and kept[0]["source"] == "student" and kept[0]["label"] == 0
+    assert left_out == {"translation_ai_or_not_sure": 2, "too_short": 1, "no_active_consent": 1,
+                        "tools_answer_missing_or_unknown": 1, "duplicate": 1}
+    manifest = dd.seal_students(root, rows, consent, "batch1", now="t")
+    assert manifest["added"][-1]["rows"] == 2 and dd.verify_sealed(root)["files"]["students-batch1.jsonl"]
+    with pytest.raises(dd.SealedError):
+        dd.seal_students(root, rows, consent, "batch1")
+    with pytest.raises(ValueError):
+        dd.seal_students(root, rows, consent, "batch2")
+    opened, _ = dd.open_sealed_test(root, "m", 0.5)
+    assert {r["code"] for r in opened if r["source"] == "student"} == {"SW-01", "SW-02"}
+    remaining = dd.without_withdrawn(opened, consent | {"SW-02": "withdrawn"})
+    assert {r.get("code") for r in remaining if r["source"] == "student"} == {"SW-01"}
+    assert len(remaining) == len(opened) - 1
+
+
+def test_report_compares_students_with_academic_text():
+    items = [item(0, [0.1, 0.2]) for _ in range(5)] + [
+        {**item(0, [0.9], source="student"), "tools": "grammar", "written": "2023_or_later"},
+        {**item(0, [0.1], source="student"), "tools": "none", "written": "before_2022-12"}]
+    report = dm.evaluate(items, 0.5)
+    assert report["gate"]["students_measured"]
+    assert report["gate"]["student_vs_academic_documents"]["student"]["count"] == 1
+    assert report["students_by_tools"]["grammar"]["documents"]["count"] == 1
+    assert not dm.evaluate([item(0, [0.1])], 0.5)["gate"]["students_measured"]

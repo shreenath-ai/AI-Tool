@@ -51,6 +51,8 @@ def main(argv=None):
     parser.add_argument("--choose-threshold", action="store_true", help="validation only")
     parser.add_argument("--target", type=float, default=0.01, help="false-alarm target for choosing the threshold")
     parser.add_argument("--final", action="store_true", help="required to open the sealed test set")
+    parser.add_argument("--students", type=Path, default=ROOT / "datasets" / "student-eval",
+                        help="folder with consent.jsonl; sealed student texts whose consent is withdrawn are skipped")
     args = parser.parse_args(argv)
     model = args.model.resolve()
     manifest = json.loads((model / "manifest.json").read_text(encoding="utf-8"))
@@ -65,10 +67,17 @@ def main(argv=None):
         if not isinstance(threshold, (int, float)):
             parser.error("Set passage_threshold in the model manifest (chosen on validation) before the final run.")
         rows, sealed = dd.open_sealed_test(args.data, print_id, float(threshold))
+        consent_path = args.students / "consent.jsonl"
+        if any(r.get("source") == "student" for r in rows) and not consent_path.exists():
+            parser.error(f"Sealed student texts need {consent_path} to skip withdrawn consent; pass --students")
+        consent = {r["code"]: r["status"] for r in dd.read_jsonl(consent_path)}
+        before = len(rows)
+        rows = dd.without_withdrawn(rows, consent)
+        withdrawn = before - len(rows)
     else:
         if args.final:
             parser.error("--final is only for the test split")
-        rows, sealed = dd.load_split(args.data, "validation"), None
+        rows, sealed, withdrawn = dd.load_split(args.data, "validation"), None, 0
         threshold = args.threshold if args.threshold is not None else manifest.get("passage_threshold")
 
     scorer = load_scorer(args.scorer, model)
@@ -82,7 +91,8 @@ def main(argv=None):
                    "threshold_source": "chosen on validation" if args.choose_threshold else
                    ("model manifest" if args.threshold is None else "command line")})
     if sealed:
-        report["sealed_test"] = {"protocol": sealed["protocol"], "files": sealed["files"]}
+        report["sealed_test"] = {"protocol": sealed["protocol"], "files": sealed["files"],
+                                 "student_texts_skipped_withdrawn": withdrawn}
     name = "final-test-report.json" if args.split == "test" else "validation-report.json"
     (model / name).write_text(json.dumps(report, indent=1), encoding="utf-8")
     print(json.dumps(report, indent=1))

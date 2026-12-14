@@ -74,11 +74,15 @@ Free tools only. Keep this outside the Writing Lab app: normal app uploads are n
    - At least 300 words, English, academic writing (not a CV or a letter).
    - Remove names, student numbers, emails, phone numbers, university names and any other person's details. Replace them with `[NAME]`, `[UNIVERSITY]` and so on.
 6. **Store** under `D:\Codex\WritingLab\datasets\student-eval\` (gitignored, never committed, never in the app's data folder):
-   - `texts.jsonl`: one line per text, with `code`, `text` and the answers to questions 4-8, plus `form_version`, `received` (date) and `checked_by`. No names or emails.
+   - `texts.jsonl`: one JSON object per line, no names or emails:
+     `{"code": "SW-7K3Q9P", "text": "...", "tools": ["spell"], "written": "2023_or_later", "first_language": "Hindi", "subject": "business", "level": "masters", "form_version": "consent-v1", "received": "2026-12-28", "checked_by": "founder"}`.
+     `tools` uses `none`, `spell`, `grammar`, `translation`, `ai`, `not_sure` (question 4). `written` uses `before_2022-12`, `2023_or_later`, `not_sure` (question 5).
    - `consent.jsonl`: `code`, `form_version`, `agreed_at`, `status` (`active` or `withdrawn`).
    - Emails go in a separate file, `contacts.csv` (`code`, `email`), kept only for withdrawals. Better: keep it off this PC, in the form tool or an encrypted file.
 7. **Withdrawal.** When a student asks: delete their text, set `status` to `withdrawn`, and reply within [N] days. If the test set has already been sealed, record the withdrawal; the final evaluation must skip withdrawn codes.
-8. **Seal once collection ends.** Like the main test set: write the accepted texts once, record their SHA-256 hashes, and open them only in the final one-time evaluation. Nobody looks at detector scores on these texts before then. (The evaluation script needs a small addition for this second sealed set; see "Still to build".)
+8. **Seal once collection ends**, before the final evaluation:
+   `.\.venv\Scripts\python.exe scripts\detector_data.py seal-students D:\Codex\WritingLab\datasets\student-eval batch1 --data D:\Codex\WritingLab\datasets\detector-v2`
+   This keeps only texts with active consent, at least 300 words, and no translation, AI or "not sure" tools; writes them once into the sealed test set with a SHA-256 hash; and lists what was left out and why. Nobody looks at detector scores on these texts before the final evaluation. That evaluation skips any text whose consent was withdrawn later (give it `--students D:\Codex\WritingLab\datasets\student-eval`).
 9. **Delete** texts, consent records and contacts on [DATE] (Part A), including backups.
 
 ---
@@ -91,9 +95,9 @@ Free tools only. Keep this outside the Writing Lab app: normal app uploads are n
 4. Keep-until date and the withdrawal deadline (the final report date).
 5. Whether to ask for students' first language and English level. These are optional in the draft. They let us check whether the detector is unfair to some groups, but they are personal data, so keep them optional.
 
-## Still to build (Claude Code, after collection starts)
+## What the final report shows for student texts
 
-- Load `datasets/student-eval/` as a second sealed test set in `scripts/eval_detector.py`, skipping withdrawn codes, and report its false-alarm rate next to the academic text. The plan's rule applies: if it is clearly higher, the detector does not ship.
+`scripts/eval_detector.py --split test --final` reports student false alarms next to academic text (`gate.student_vs_academic_documents`), and also split by tools used (none, spell check, grammar checker) and by when the text was written. The plan's rule applies: if the student rate is clearly higher, the detector does not ship.
 
 ## Honest limits
 

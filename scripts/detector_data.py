@@ -5,6 +5,7 @@
   python scripts/detector_data.py build                  # filter, de-duplicate, write pool/ and the licence manifest
   python scripts/detector_data.py split                  # grouped splits; seals test/human.jsonl once
   python scripts/detector_data.py seal-ai FILE LABEL     # add generated AI rows for test groups to the sealed set
+  python scripts/detector_data.py seal-students DIR LABEL  # add consented student texts (DIR/texts.jsonl, DIR/consent.jsonl)
   python scripts/detector_data.py status                 # counts per split
 
 Data goes to datasets/detector-v2 (gitignored) unless --data is given. Never commit it.
@@ -232,7 +233,7 @@ def status(data):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("command", choices=["fetch-arxiv", "fetch-pmc", "build", "split", "seal-ai", "status"])
+    parser.add_argument("command", choices=["fetch-arxiv", "fetch-pmc", "build", "split", "seal-ai", "seal-students", "status"])
     parser.add_argument("args", nargs="*")
     parser.add_argument("--data", type=Path, default=ROOT / "datasets" / "detector-v2")
     parser.add_argument("--per-window", type=int, default=50, help="arXiv abstracts kept per set and year")
@@ -257,6 +258,13 @@ def main():
         if len(args.args) != 2:
             parser.error("seal-ai needs FILE LABEL")
         manifest = dd.seal_generated(data, dd.read_jsonl(args.args[0]), args.args[1])
+        print(json.dumps(manifest["added"][-1], indent=1))
+    elif args.command == "seal-students":
+        if len(args.args) != 2:
+            parser.error("seal-students needs DIR LABEL")
+        folder = Path(args.args[0])
+        consent = {r["code"]: r["status"] for r in dd.read_jsonl(folder / "consent.jsonl")}
+        manifest = dd.seal_students(data, dd.read_jsonl(folder / "texts.jsonl"), consent, args.args[1])
         print(json.dumps(manifest["added"][-1], indent=1))
     else:
         status(data)

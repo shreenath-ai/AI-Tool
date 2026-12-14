@@ -586,6 +586,73 @@ def seal_generated(root, rows, label, now=None):
     return manifest
 
 
+STUDENT_TOOLS = ("none", "spell", "grammar", "translation", "ai", "not_sure")
+STUDENT_EXCLUDED_TOOLS = {"translation", "ai", "not_sure"}
+
+
+def student_records(rows, consent, minimum_words=300):
+    """Accepted student texts (see docs/STUDENT-WRITING-CONSENT.md) and counts of what was left out.
+
+    rows: {"code", "text", "tools": [...], "written": "before_2022-12"|"2023_or_later"|"not_sure", ...}
+    consent: {code: "active"|"withdrawn"}. Only active consent is used.
+    """
+    kept, left_out, seen = [], {}, set()
+    def skip(reason):
+        left_out[reason] = left_out.get(reason, 0) + 1
+    for row in rows:
+        code, text = row.get("code"), clean(row.get("text") or "")
+        tools = set(row.get("tools") or [])
+        if not code or not text:
+            skip("missing_fields")
+        elif consent.get(code) != "active":
+            skip("no_active_consent")
+        elif not tools or tools - set(STUDENT_TOOLS):
+            skip("tools_answer_missing_or_unknown")
+        elif tools & STUDENT_EXCLUDED_TOOLS:
+            skip("translation_ai_or_not_sure")
+        elif word_count(text) < minimum_words:
+            skip("too_short")
+        elif sha(canonical(text)) in seen:
+            skip("duplicate")
+        else:
+            seen.add(sha(canonical(text)))
+            kept.append({"id": f"student:{code}", "group": f"student:{code}", "code": code, "label": 0,
+                         "source": "student", "area": row.get("subject") or "student", "family": "human",
+                         "variant": "original", "split_reason": "student", "text": text,
+                         "tools": "grammar" if "grammar" in tools else "spell" if "spell" in tools else "none",
+                         "written": row.get("written") or "not_sure",
+                         "first_language": row.get("first_language") or None})
+    return kept, left_out
+
+
+def seal_students(root, rows, consent, label, now=None):
+    """Seal consented student texts as part of the test set, once, before the test is opened."""
+    root = Path(root)
+    manifest = verify_sealed(root)
+    if (root / "test" / "OPENED.json").exists():
+        raise SealedError("The test set has been opened; nothing more can be added")
+    if not re.fullmatch(r"[a-z0-9][a-z0-9_.-]{0,60}", label):
+        raise ValueError("Label must be short: lower-case letters, digits, dot, dash or underscore")
+    name = f"students-{label}.jsonl"
+    if (root / "test" / name).exists():
+        raise SealedError(f"test/{name} is already sealed")
+    kept, left_out = student_records(rows, consent)
+    codes = {r["code"] for n in manifest["files"] if n.startswith("students-") for r in read_jsonl(root / "test" / n)}
+    if codes & {r["code"] for r in kept}:
+        raise ValueError("Some student texts were already sealed")
+    content = jsonl_text(kept)
+    _write_once(root / "test" / name, content)
+    manifest["files"][name] = sha(content)
+    manifest["added"].append({"file": name, "at": now or _now(), "rows": len(kept), "left_out": left_out})
+    _write_manifest(root / "test", manifest)
+    return manifest
+
+
+def without_withdrawn(rows, consent):
+    """Drop sealed student texts whose consent was withdrawn after sealing."""
+    return [r for r in rows if r.get("source") != "student" or consent.get(r.get("code")) == "active"]
+
+
 def load_split(root, name):
     """Human and AI rows for training or validation. The test split is refused here."""
     if name == "test":
@@ -633,7 +700,7 @@ def open_sealed_test(root, model_fingerprint, threshold, now=None):
         os.chmod(opened, stat.S_IREAD)
     rows = []
     for name in sorted(manifest["files"]):
-        if name == "human.jsonl" or name.startswith("ai-"):
+        if name == "human.jsonl" or name.startswith(("ai-", "students-")):
             rows.extend(read_jsonl(root / "test" / name))
     return rows, manifest
 
