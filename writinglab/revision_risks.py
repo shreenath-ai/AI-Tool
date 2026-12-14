@@ -16,6 +16,8 @@ OPPOSITES = [
     ("consistent compatible", "inconsistent incompatible"),
     ("able capable", "unable incapable"),
     ("positive positively", "negative negatively"),
+    ("supports supported support confirms confirmed confirm",
+     "contradicts contradicted contradict refutes refuted refute"),
     ("before earlier", "after later"),
     ("included include includes", "excluded exclude excludes"),
 ]
@@ -70,9 +72,38 @@ def risk(category, message, before, after):
                 original=before, revised=after)
 
 
+# Compare the order as well as counts. Decisions can exchange objects
+# without changing either word count ("approved X but rejected Y").
+DECISION = re.compile(
+    r"\b(?:(?P<yes>approv(?:e|es|ed|ing|al)|accept(?:s|ed|ing|ance)?|"
+    r"upheld|uphold(?:s|ing)?|permit(?:s|ted|ting)?|allow(?:s|ed|ing)?|grant(?:s|ed|ing)?|authori[sz](?:e|es|ed|ing))"
+    r"|overturn(?:s|ed|ing)?|revoke(?:s|d)?|reject(?:s|ed|ing|ion)?|den(?:y|ies|ied|ying|ial)|declin(?:e|es|ed|ing)|"
+    r"prohibit(?:s|ed|ing)?|refus(?:e|es|ed|ing|al)|ban(?:s|ned|ning)?)\b", re.I
+)
+
+
+def decision_change(before, after):
+    left, right = (list(DECISION.finditer(t)) for t in (before, after))
+    for a, b in zip(left, right):
+        if bool(a["yes"]) != bool(b["yes"]):
+            return risk("decision", f"Check the change from “{a[0]}” to “{b[0]}”.", before, after)
+
+
+def negated_clauses(text):
+    clauses = re.split(r"\b(?:but|whereas|while|yet)\b|;", text, flags=re.I)
+    return [bool(re.search(r"\b(?:not|no|never|cannot|failed to)\b|n['’]t\b", c, re.I))
+            for c in clauses]
+
+
 def sentence_changes(before, after):
     a, b = (Counter(re.findall(r"\b\w+\b", s.casefold())) for s in (before, after))
     removed, added = set(a-b), set(b-a)
+    decision = decision_change(before, after)
+    if decision:
+        yield decision
+    old, new = negated_clauses(before), negated_clauses(after)
+    if len(old) == len(new) and old != new and sum(old) == sum(new):
+        yield risk("negations", "Check which clause is negated.", before, after)
     # An isolated, capitalized substitution in otherwise identical prose
     # often changes a surname, institution or place.
     if len(removed) == len(added) == 1:

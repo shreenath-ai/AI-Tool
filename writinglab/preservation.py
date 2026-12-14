@@ -8,7 +8,7 @@ PATTERNS = {
     "contractions": r"\b[a-z]+n['’]t\b",
     "numbers_and_dates": r"\b\d+(?:[.,:/-]\d+)*(?:\s*%)?",
     "written_numbers": r"\b(?:zero|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|hundred|thousand|million|billion)(?:[- ](?:one|two|three|four|five|six|seven|eight|nine|hundred|thousand|million|billion))*\b",
-    "conditions": r"\b(?:if|unless|only|when|whenever|before|after|until|provided that|except|subject to|as long as|in (?:this|our|the) (?:sample|cohort|population|study))\b",
+    "conditions": r"\b(?:if|unless|only|when|whenever|before|after|until|provided that|except|(?:with|without) conditions?|conditionally|subject to|as long as|in (?:this|our|the) (?:sample|cohort|population|study))\b",
     "scope": r"\b(?:all|some|most|none|every|few|several)\b",
     "calendar": r"\b(?:(?:mon|tues|wednes|thurs|fri|satur|sun)day|spring|summer|autumn|winter)\b",
     "volume": r"(?<=\d)\s*(?:ml|dl|l|litres?|liters?)\b",
@@ -50,17 +50,50 @@ def items(kind, pattern, text):
         yield value
 
 
-def local_differences(before, after, kind, pattern):
-    """Only suppress synonymous cues if the rest of the claim is identical."""
-    def normalize(text):
-        if kind == "negations":
-            return re.sub(r"\b(?:(?:is |are |am )?not able to|can['’]t|can not)\b", "cannot", text.casefold())
-        if kind == "scope":
-            return re.sub(r"\b(?:each|every)\s+([a-z]+)\b", r"all \1s", text.casefold())
-        return text.casefold()
+# Match whole aligned statements. A shared hedge or negative item count
+# alone provides no evidence that the underlying claim was preserved.
+NEGATIVE_FORMS = {
+    "can't": "cannot", "won't": "will not", "shan't": "shall not",
+    **{verb + "n't": verb + " not" for verb in
+       "could would should must do does did have has had was were is are".split()},
+}
+OBSERVATION = re.compile(
+    r"\b(?:did not|failed to) (?=(?:detect|identify|measure|observe|find|establish|"
+    r"replicate|demonstrate|confirm|verify|locate) (?!whether\b))"
+)
+EVIDENCE = re.compile(
+    r"\b(data|evidence|readings?|observations?|findings?|results?|estimates?|figures?|"
+    r"measurements?|analys[ie]s|reports?|records?|studies|study|samples?) "
+    r"(?:suggests?|points? to(?: the possibility)?)\b"
+)
+PAST_POSSIBILITY = re.compile(
+    r"it is possible that ([\w '-]+?) (?:was|were) ([\w '-]+)([.!?]?)"
+)
+MODAL_PAST = re.compile(r"([\w '-]+?) (?:may|might) have been ([\w '-]+)([.!?]?)")
 
-    if kind in {"scope", "negations"} and normalize(before) == normalize(after):
-        return Counter(), Counter()
+
+def normalize_claim(text):
+    """Narrow equivalences for English prose, never for verbatim checks."""
+    text = text.casefold().strip().replace("’", "'")
+    text = re.sub(r"\b[a-z]+n't\b", lambda m: NEGATIVE_FORMS.get(m[0], m[0]), text)
+    text = re.sub(r"\b(?:(?:is |are |am )?not able to|can not)\b", "cannot", text)
+    text = OBSERVATION.sub("did not ", text)
+    text = EVIDENCE.sub(r"\1 suggest", text)
+    # Restrict tense changes to a single past-state clause. A bare "may"
+    # could instead give permission, and "must" must never be equivalent.
+    if not re.search(r"\b(?:and|or|but|if|unless|because|while)\b", text):
+        match = PAST_POSSIBILITY.fullmatch(text) or MODAL_PAST.fullmatch(text)
+        if match:
+            return ("possible past", *match.groups())
+    return text
+
+
+def local_differences(before, after, kind, pattern):
+    if kind == "scope":
+        def plural(text):
+            return re.sub(r"\b(?:each|every)\s+([a-z]+)\b", r"all \1s", text.casefold())
+        if plural(before) == plural(after):
+            return Counter(), Counter()
     old = Counter(items(kind, pattern, before))
     new = Counter(items(kind, pattern, after))
     return old-new, new-old
@@ -70,12 +103,17 @@ def check(original, revised, protected=None):
     changes = []
     left, right = changed_text(original, revised)
     pairs = list(changed_pairs(left, right))
+    changed_claims = [(a, b) for a, b in pairs if normalize_claim(a) != normalize_claim(b)]
     residual = (" ".join(left), " ".join(right))
     for kind, pattern in PATTERNS.items():
         # Named items are a deterministic heuristic, not a complete NER system.
         removed, added = Counter(), Counter()
-        local = kind in {"negations", "qualifiers", "scope", "conditions", "contractions"}
-        for before, after in (pairs if local else [(original, revised)]):
+        inputs = [(original, revised)]
+        if kind in {"negations", "qualifiers", "contractions"}:
+            inputs = changed_claims
+        elif kind in {"scope", "conditions"}:
+            inputs = pairs
+        for before, after in inputs:
             lost, gained = local_differences(before, after, kind, pattern)
             removed.update(lost)
             added.update(gained)
@@ -100,6 +138,6 @@ def check(original, revised, protected=None):
         if delta:
             changes.append({"category": "protected_text", "action": "added" if delta > 0 else "removed",
                             "value": value, "count": abs(delta)})
-    return {"version": "preservation-v4", "changes": changes, "needs_review": True,
+    return {"version": "preservation-v5", "changes": changes, "needs_review": True,
             "automatic_acceptance_allowed": False,
             "note": "Heuristic checks can miss changes in meaning. Review the full comparison before saving."}
