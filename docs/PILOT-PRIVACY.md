@@ -4,7 +4,7 @@ Status on 13 December 2026 — local draft. The user-facing text is in [static/p
 
 ## Decisions for the founder
 
-Decided on 14 December 2026: operator is the founder, in India, with a new project contact email (to create). Users in India, UK/EU and USA/Canada/Australia, 18 or older. Hosting: Oracle Cloud Always Free (region chosen at sign-up; record it here). Unused beta accounts and their documents are kept until the beta ends, then deleted (end date still to set). Web search stays off. Still open: the email, the beta end date, the hosting region, and a privacy check for UK/EU users.
+Decided on 14 December 2026: operator is the founder, in India, with a new project contact email (to create). Users are mainly Indian and other international students studying abroad (UK/EU, USA/Canada/Australia), some in India, 18 or older. Hosting: Oracle Cloud Always Free, home region UK South (London), so UK/EU students' data stays in the UK. Unused beta accounts and their documents are kept until the beta ends, then deleted (end date still to set). Web search stays off. Still open: the email, the beta end date, and a privacy check for UK/EU users.
 
 
 - Identify the operator, support and privacy contact, intended countries, participant age range and hosting region. Provide a working request channel before collecting student documents.

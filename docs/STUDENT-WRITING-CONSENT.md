@@ -90,7 +90,7 @@ Free tools only. Keep this outside the Writing Lab app: normal app uploads are n
 Decided on 14 December 2026:
 
 - Run by the founder, in India, with a new project email (to create; fill in [CONTACT EMAIL] and [FOUNDER NAME]). Team size [NUMBER] still to fill in.
-- Students in India, UK/EU and USA/Canada/Australia. Because of UK/EU (GDPR), have the form checked before collecting.
+- Students mainly studying abroad (UK/EU, USA/Canada/Australia), some in India. Server in London. Because of UK/EU (GDPR), have the form checked before collecting.
 - 18 or older only.
 - Delete everything on 28 February 2027, the final report date; students can withdraw until then.
 - Do not ask first language or English level (removed from the form). Fairness by first language can then only be checked on the PERSUADE essays, not on our own students.

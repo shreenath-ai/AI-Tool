@@ -6,7 +6,7 @@ Decided 14 December 2026. You do these steps yourself: Claude never creates acco
 
 1. Go to oracle.com/cloud/free and choose **Start for free**.
 2. Use a project email if you have one. Oracle asks for a card to check your identity. It does not charge it on the free tier.
-3. **Home region:** pick one near your students (for example Mumbai or Hyderabad for India, London or Frankfurt for UK/EU). You cannot change it later. If one region shows "out of capacity" later, a less busy region helps next time.
+3. **Home region: UK South (London)** (decided 14 December; most students study abroad). You cannot change it later. If London has no free server, try Frankfurt or Amsterdam. An Indian card and address are fine with a London region: use a credit card with international online payments turned on.
 4. Never click **Upgrade to Pay As You Go**. Our rule is free only.
 
 ## 2. Create the server
