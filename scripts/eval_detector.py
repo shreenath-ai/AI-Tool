@@ -36,6 +36,13 @@ def fingerprint(folder):
     return sha("\n".join(f"{p.relative_to(folder).as_posix()} {sha(p.read_bytes())}" for p in files))
 
 
+def code_fingerprint(spec):
+    """SHA-256 over the evaluation code and the scorer's module, so a final re-run cannot swap them."""
+    module = importlib.import_module(spec.partition(":")[0])
+    files = [Path(__file__), Path(dm.__file__), Path(dd.__file__), Path(module.__file__)]
+    return sha("\n".join(f"{f.name} {sha(f.read_bytes())}" for f in sorted(set(files))))
+
+
 def load_scorer(spec, folder):
     module, _, name = spec.partition(":")
     return getattr(importlib.import_module(module), name)(folder)
@@ -66,11 +73,17 @@ def main(argv=None):
         threshold = manifest.get("passage_threshold")
         if not isinstance(threshold, (int, float)):
             parser.error("Set passage_threshold in the model manifest (chosen on validation) before the final run.")
-        rows, sealed = dd.open_sealed_test(args.data, print_id, float(threshold))
+        # Every check runs before the one-time marker is written, so a failure cannot use up the test.
+        sealed_files = dd.verify_sealed(args.data)["files"]
         consent_path = args.students / "consent.jsonl"
-        if any(r.get("source") == "student" for r in rows) and not consent_path.exists():
+        has_students = any(name.startswith("students-") for name in sealed_files)
+        if has_students and not consent_path.exists():
             parser.error(f"Sealed student texts need {consent_path} to skip withdrawn consent; pass --students")
-        consent = {r["code"]: r["status"] for r in dd.read_jsonl(consent_path)}
+        scorer = load_scorer(args.scorer, model)
+        binding = {"code_fingerprint": code_fingerprint(args.scorer), "scorer": args.scorer, "target": args.target,
+                   "consent_sha256": dd.file_sha(consent_path) if consent_path.exists() else None}
+        rows, sealed = dd.open_sealed_test(args.data, print_id, float(threshold), binding=binding)
+        consent = {r["code"]: r["status"] for r in dd.read_jsonl(consent_path)} if consent_path.exists() else {}
         before = len(rows)
         rows = dd.without_withdrawn(rows, consent)
         withdrawn = before - len(rows)
@@ -79,8 +92,8 @@ def main(argv=None):
             parser.error("--final is only for the test split")
         rows, sealed, withdrawn = dd.load_split(args.data, "validation"), None, 0
         threshold = args.threshold if args.threshold is not None else manifest.get("passage_threshold")
+        scorer = load_scorer(args.scorer, model)
 
-    scorer = load_scorer(args.scorer, model)
     scored = dm.score_rows(rows, scorer.score)
     if args.choose_threshold:
         threshold = dm.choose_threshold([i for i in scored if i["label"] == 0], args.target)

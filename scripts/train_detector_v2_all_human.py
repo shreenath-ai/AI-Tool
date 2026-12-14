@@ -50,6 +50,11 @@ def train(root, output, seed=42):
     validation = dd.load_split(root, "validation")
     if {r["group"] for r in rows} & {r["group"] for r in validation}:
         raise ValueError("Group shared between train and validation")
+    held_out = dd.splits_of(root)["config"]["held_out_family"]
+    if any(r.get("family") == held_out for r in rows + validation):
+        raise ValueError(f"The held-out family {held_out!r} must never be used outside the test set")
+    if dd.leaking_rows(validation, rows):
+        raise ValueError("Duplicate or near-duplicate across train and validation")
     texts, labels, weights = zip(*weighted_passages(rows))
     vectors = [TfidfVectorizer(**spec) for spec in SPECS]
     matrix = hstack([v.fit_transform(texts) for v in vectors]).tocsr()
