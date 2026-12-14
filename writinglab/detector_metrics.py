@@ -37,7 +37,7 @@ def score_rows(rows, score, batch=256):
     for row in rows:
         texts = eligible_passages(row["text"])
         item = {k: row.get(k) for k in ("id", "group", "label", "source", "area", "family", "variant",
-                                        "split_reason", "model", "tools", "written")}
+                                        "split_reason", "model", "tools", "written", "ell")}
         item["scores"] = []
         scored.append(item)
         queue.extend((item, t) for t in texts)
@@ -115,6 +115,8 @@ def evaluate(scored, threshold, target=0.01):
                                        lambda i: i.get("tools") or "?", threshold),
         "students_by_written": breakdown([i for i in human if i["source"] == "student"],
                                          lambda i: i.get("written") or "?", threshold),
+        "persuade_by_ell": breakdown([i for i in human if i["source"] == "persuade"],
+                                     lambda i: "learner" if i.get("ell") == "yes" else "non_learner", threshold),
         "recall_by_family": breakdown(ai, lambda i: i["family"], threshold),
         "recall_by_family_and_variant": breakdown(ai, lambda i: f"{i['family']}/{i['variant']}", threshold),
         "recall_by_split_reason": breakdown(ai, lambda i: i["split_reason"] or "?", threshold),
@@ -126,8 +128,14 @@ def evaluate(scored, threshold, target=0.01):
         "false_alarm_point_estimate_ok": bool(p["n"] and d["n"] and p["rate"] <= target and d["rate"] <= target),
         "false_alarm_upper_95_ok": bool(p["n"] and d["n"] and p["upper_95"] <= target and d["upper_95"] <= target),
     }
+    persuade = [i for i in human if i["source"] == "persuade"]
+    if persuade:
+        report["gate"]["persuade_learner_vs_non_learner_documents"] = {
+            "learner": summarise([i for i in persuade if i.get("ell") == "yes"], threshold)["documents"],
+            "non_learner": summarise([i for i in persuade if i.get("ell") != "yes"], threshold)["documents"],
+            "note": "PERSUADE writers are US school students in grades 6-12, not university students."}
     students = [i for i in human if i["source"] == "student"]
-    academic = [i for i in human if i["source"] != "student"]
+    academic = [i for i in human if i["source"] not in ("student", "persuade")]
     if students:
         ps, pa = summarise(students, threshold)["documents"], summarise(academic, threshold)["documents"]
         report["gate"]["students_measured"] = True

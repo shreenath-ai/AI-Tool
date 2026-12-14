@@ -6,6 +6,7 @@
   python scripts/detector_data.py split                  # grouped splits; seals test/human.jsonl once
   python scripts/detector_data.py seal-ai FILE LABEL     # add generated AI rows for test groups to the sealed set
   python scripts/detector_data.py seal-students DIR LABEL  # add consented student texts (DIR/texts.jsonl, DIR/consent.jsonl)
+  python scripts/detector_data.py seal-persuade CSV      # add PERSUADE 2.0 essays (CC BY 4.0), evaluation only
   python scripts/detector_data.py status                 # counts per split
 
 Data goes to datasets/detector-v2 (gitignored) unless --data is given. Never commit it.
@@ -220,6 +221,35 @@ def build(data, per_window):
                      | {"deduplication": {k: v for k, v in dedup.items() if k != "examples"}}, indent=1))
 
 
+PERSUADE_SOURCE = {
+    "dataset": "PERSUADE 2.0 corpus (training-set CSV with full essays and writer information)",
+    "url": "https://github.com/scrosseye/persuade_corpus_2.0",
+    "download": "https://drive.google.com/file/d/13phHyDzIsb0MHyJr6q-B-qIa9P2tM135 (linked from the README)",
+    "licence": "CC-BY-4.0",
+    "licence_url": "https://creativecommons.org/licenses/by/4.0/",
+    "licence_evidence": ["Repository README: 'The data is provided under Creative Commons Attribution 4.0 "
+                         "International License (CC BY 4.0).'",
+                         "Zenodo record 8221504 (paper preprint): license cc-by-4.0"],
+    "writers": "US students in grades 6-12, 2010-2020 (before ChatGPT); 15 persuasive-essay prompts",
+    "use": "Evaluation only: false alarms on student writing, learners and non-learners compared. "
+           "Never training or threshold choice. Sealed in the detector test set.",
+}
+
+
+def seal_persuade(data, path):
+    import csv
+    csv.field_size_limit(2**31 - 1)
+    with open(path, encoding="utf-8", newline="") as handle:
+        records, counts = dd.persuade_records(csv.DictReader(handle))
+    manifest = dict(PERSUADE_SOURCE, attribution=dd.PERSUADE_CITATION, file=path.name,
+                    file_sha256=hashlib.sha256(path.read_bytes()).hexdigest(), built=today(), counts=counts,
+                    selection="every essay marked ell_status Yes, plus the same number of ell_status No essays "
+                              "chosen by a SHA-256 hash; essays with unknown status or under 100 words left out")
+    (path.parent.parent / "MANIFEST.json").write_text(json.dumps(manifest, indent=1), encoding="utf-8")
+    sealed = dd.seal_human_set(data, records, "persuade", "PERSUADE 2.0, CC BY 4.0, evaluation only")
+    print(json.dumps({"counts": counts, "sealed": sealed["added"][-1]}, indent=1))
+
+
 def status(data):
     out = {}
     for name in ("train", "validation"):
@@ -233,7 +263,7 @@ def status(data):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("command", choices=["fetch-arxiv", "fetch-pmc", "build", "split", "seal-ai", "seal-students", "status"])
+    parser.add_argument("command", choices=["fetch-arxiv", "fetch-pmc", "build", "split", "seal-ai", "seal-students", "seal-persuade", "status"])
     parser.add_argument("args", nargs="*")
     parser.add_argument("--data", type=Path, default=ROOT / "datasets" / "detector-v2")
     parser.add_argument("--per-window", type=int, default=50, help="arXiv abstracts kept per set and year")
@@ -266,6 +296,10 @@ def main():
         consent = {r["code"]: r["status"] for r in dd.read_jsonl(folder / "consent.jsonl")}
         manifest = dd.seal_students(data, dd.read_jsonl(folder / "texts.jsonl"), consent, args.args[1])
         print(json.dumps(manifest["added"][-1], indent=1))
+    elif args.command == "seal-persuade":
+        if len(args.args) != 1:
+            parser.error("seal-persuade needs the PERSUADE 2.0 CSV path")
+        seal_persuade(data, Path(args.args[0]))
     else:
         status(data)
 

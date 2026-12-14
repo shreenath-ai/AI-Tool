@@ -11,7 +11,7 @@ An invite-only beta on a real website by **1 January 2027**, for international s
 - All three tools ship: **AI detector, similarity check, humanizer**. Do not drop or hide one.
 - **Free only.** No paid server, API or service. Keep pay-as-you-go disabled everywhere.
 - **Detector: open-weight models only** (14 December). No ChatGPT, Claude or Gemini output in training or testing. The detector page must say its results on those models are unknown.
-- **Detector: non-native student English is collected from students with explicit, separate consent** (14 December), for evaluation only, never training. At least 300 documents. See `docs/DETECTOR-PLAN.md`.
+- **Detector: student English for false alarms** (14 December): PERSUADE 2.0 essays (CC BY 4.0; 1,330 by English learners, 1,330 not) are sealed in the test set now, and writing from our own students will be collected with explicit, separate consent (at least 300 documents). Evaluation only, never training. See `docs/DETECTOR-PLAN.md`.
 
 ## Rules
 

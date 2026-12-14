@@ -445,7 +445,8 @@ def read_jsonl(path):
     path = Path(path)
     if not path.exists():
         return []
-    return [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line.strip()]
+    # Split on "\n" only: str.splitlines() also breaks on U+2028 and similar characters inside texts.
+    return [json.loads(line) for line in path.read_text(encoding="utf-8").split("\n") if line.strip()]
 
 
 def jsonl_text(rows):
@@ -648,6 +649,71 @@ def seal_students(root, rows, consent, label, now=None):
     return manifest
 
 
+PERSUADE_CITATION = ("Crossley, S. A., Baffour, P., Tian, Y., Franklin, A., Benner, M., & Boser, U. (2024). "
+                     "A large-scale corpus for assessing written argumentation: PERSUADE 2.0. Assessing Writing, 61. "
+                     "https://github.com/scrosseye/persuade_corpus_2.0")
+
+
+def persuade_records(rows, salt="persuade-eval", minimum_words=100):
+    """Evaluation-only PERSUADE 2.0 essays: every English-language-learner essay plus the same number of
+    non-learner essays chosen by a hash. rows: one dict per CSV row (essays repeat once per annotated part).
+    Returns (records, counts)."""
+    essays, counts = {}, {"csv_rows": 0, "unknown_ell_status": 0, "too_short": 0, "duplicate_text": 0}
+    for row in rows:
+        counts["csv_rows"] += 1
+        key = (row.get("essay_id_comp") or "").strip()
+        if key and key not in essays:
+            essays[key] = row
+    learners, others, seen = [], [], set()
+    for key, row in sorted(essays.items()):
+        ell = (row.get("ell_status") or "").strip().lower()
+        text = (row.get("full_text") or "").strip()
+        if ell not in ("yes", "no"):
+            counts["unknown_ell_status"] += 1
+            continue
+        if word_count(text) < minimum_words:
+            counts["too_short"] += 1
+            continue
+        h = sha(canonical(text))
+        if h in seen:
+            counts["duplicate_text"] += 1
+            continue
+        seen.add(h)
+        record = {"id": f"persuade:{key}", "group": f"persuade:{key}", "label": 0, "source": "persuade",
+                  "area": "school-essay", "family": "human", "variant": "original", "split_reason": "student",
+                  "ell": ell, "grade": (row.get("grade_level") or "").strip() or None,
+                  "task": row.get("task") or None, "prompt_name": row.get("prompt_name") or None, "text": text,
+                  "licence": "CC-BY-4.0", "attribution": PERSUADE_CITATION}
+        (learners if ell == "yes" else others).append(record)
+    others.sort(key=lambda r: sha(f"{salt}:{r['id']}"))
+    chosen = learners + others[:len(learners)]
+    counts.update({"essays": len(essays), "learner_essays": len(learners), "non_learner_essays_available": len(others),
+                   "non_learner_essays_chosen": min(len(others), len(learners)), "kept": len(chosen)})
+    return chosen, counts
+
+
+def seal_human_set(root, rows, label, note, now=None):
+    """Seal an extra evaluation-only human set (for example PERSUADE) into the test set, once."""
+    root = Path(root)
+    manifest = verify_sealed(root)
+    if (root / "test" / "OPENED.json").exists():
+        raise SealedError("The test set has been opened; nothing more can be added")
+    if not re.fullmatch(r"[a-z0-9][a-z0-9_.-]{0,60}", label):
+        raise ValueError("Label must be short: lower-case letters, digits, dot, dash or underscore")
+    name = f"human-{label}.jsonl"
+    if (root / "test" / name).exists():
+        raise SealedError(f"test/{name} is already sealed")
+    for row in rows:
+        if row.get("label") != 0 or not row.get("id") or not row.get("text") or not row.get("licence"):
+            raise ValueError(f"Row {row.get('id')} is not a licensed human row")
+    content = jsonl_text(rows)
+    _write_once(root / "test" / name, content)
+    manifest["files"][name] = sha(content)
+    manifest["added"].append({"file": name, "at": now or _now(), "rows": len(rows), "note": note})
+    _write_manifest(root / "test", manifest)
+    return manifest
+
+
 def without_withdrawn(rows, consent):
     """Drop sealed student texts whose consent was withdrawn after sealing."""
     return [r for r in rows if r.get("source") != "student" or consent.get(r.get("code")) == "active"]
@@ -700,7 +766,7 @@ def open_sealed_test(root, model_fingerprint, threshold, now=None):
         os.chmod(opened, stat.S_IREAD)
     rows = []
     for name in sorted(manifest["files"]):
-        if name == "human.jsonl" or name.startswith(("ai-", "students-")):
+        if name == "human.jsonl" or name.startswith(("ai-", "students-", "human-")):
             rows.extend(read_jsonl(root / "test" / name))
     return rows, manifest
 

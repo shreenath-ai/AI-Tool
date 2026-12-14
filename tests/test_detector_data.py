@@ -360,3 +360,39 @@ def test_report_compares_students_with_academic_text():
     assert report["gate"]["student_vs_academic_documents"]["student"]["count"] == 1
     assert report["students_by_tools"]["grammar"]["documents"]["count"] == 1
     assert not dm.evaluate([item(0, [0.1])], 0.5)["gate"]["students_measured"]
+
+
+def persuade_row(key, ell, words=150, part=0):
+    return {"essay_id_comp": key, "ell_status": ell, "full_text": prose(sum(map(ord, key)) * 13 + 7, words),
+            "grade_level": "10", "task": "Independent", "prompt_name": "Phones and driving", "discourse_id": str(part)}
+
+
+def test_persuade_selection_marks_learners_and_balances(sealed):
+    root, _, _ = sealed
+    rows = [persuade_row("A1", "Yes"), persuade_row("A1", "Yes", part=1), persuade_row("A2", "Yes"),
+            persuade_row("B1", "No"), persuade_row("B2", "No"), persuade_row("B3", "No"),
+            persuade_row("C1", ""), persuade_row("C2", " "), persuade_row("D1", "Yes", words=40)]
+    records, counts = dd.persuade_records(rows)
+    assert counts["essays"] == 8 and counts["unknown_ell_status"] == 2 and counts["too_short"] == 1
+    assert sorted(r["ell"] for r in records) == ["no", "no", "yes", "yes"]
+    assert all(r["licence"] == "CC-BY-4.0" and r["label"] == 0 and "Crossley" in r["attribution"] for r in records)
+    assert records == dd.persuade_records(list(reversed(rows)))[0]
+    dd.seal_human_set(root, records, "persuade", "test", now="t")
+    with pytest.raises(dd.SealedError):
+        dd.seal_human_set(root, records, "persuade", "again")
+    with pytest.raises(dd.SealedError):
+        dd.load_split(root, "test")
+    opened, _ = dd.open_sealed_test(root, "m", 0.5)
+    assert sum(r["source"] == "persuade" for r in opened) == 4
+    scored = [{**item(0, [0.9 if r.get("ell") == "yes" else 0.1], source=r["source"]), "ell": r.get("ell")}
+              for r in opened if r["source"] == "persuade"]
+    report = dm.evaluate(scored, 0.5)
+    assert report["persuade_by_ell"]["learner"]["documents"]["rate"] == 1.0
+    assert report["gate"]["persuade_learner_vs_non_learner_documents"]["non_learner"]["count"] == 0
+
+
+def test_jsonl_round_trip_keeps_unusual_line_separators(tmp_path):
+    rows = [{"text": "one\u2028two\x1cthree\u0085four\r\nfive"}, {"text": "next"}]
+    path = tmp_path / "rows.jsonl"
+    path.write_text(dd.jsonl_text(rows), encoding="utf-8", newline="\n")
+    assert dd.read_jsonl(path) == rows
