@@ -65,6 +65,22 @@ def write_json(path, value):
 def extraction(version):
     return read_json(version_path(version) / "extraction.json")
 
+# The worker takes short jobs (extraction, analysis) before Humanizer revisions, oldest first within each group.
+# A revision ties up the model for 10-30 s; an extraction takes about 1 s and should not wait behind it.
+QUEUE_PRIORITY = "CASE kind WHEN 'rewrite' THEN 1 ELSE 0 END"
+# Cautious seconds per job, used only to tell a waiting student roughly how long the wait is.
+JOB_ESTIMATE_SECONDS = {"extract": 5, "analyse": 10, "rewrite": 30}
+
+def queue_position(con, job):
+    """Jobs that will run before this queued job, and a cautious wait estimate in whole minutes."""
+    priority = 1 if job["kind"] == "rewrite" else 0
+    rows = con.execute(f"SELECT kind,count(*) FROM jobs WHERE state='running' OR (state='queued' AND cancel=0 AND id<>? AND "
+                       f"({QUEUE_PRIORITY}<? OR ({QUEUE_PRIORITY}=? AND created<?))) GROUP BY kind",
+                       (job["id"], priority, priority, job["created"])).fetchall()
+    ahead = sum(count for _, count in rows)
+    seconds = sum(JOB_ESTIMATE_SECONDS.get(kind, 30) * count for kind, count in rows)
+    return ahead, -(-seconds // 60)
+
 def new_job(con, owner, version, kind, config, key=None):
     from .text import sha
     payload = sha(json.dumps({'version': version, 'config': config}, sort_keys=True))
@@ -79,6 +95,13 @@ def new_job(con, owner, version, kind, config, key=None):
             return existing['job']
     if con.execute("SELECT count(*) FROM jobs WHERE owner=? AND state IN ('queued','running')", (owner,)).fetchone()[0] >= 3:
         raise ValueError("QUEUE_LIMIT: At most three active jobs per user.")
+    if kind == "rewrite":
+        from .config import DAILY_REVISIONS
+        if con.execute("SELECT 1 FROM jobs WHERE owner=? AND kind='rewrite' AND state IN ('queued','running')", (owner,)).fetchone():
+            raise ValueError("REVISION_BUSY: Your last revision is still waiting or running. You can ask for another one when it has finished.")
+        if DAILY_REVISIONS and con.execute("SELECT count(*) FROM jobs WHERE owner=? AND kind='rewrite' AND state NOT IN ('failed','cancelled') AND created>?",
+                (owner, time.time() - 86400)).fetchone()[0] >= DAILY_REVISIONS:
+            raise ValueError(f"REVISION_DAILY_LIMIT: You have used your {DAILY_REVISIONS} revisions for the last 24 hours. Please try again later.")
     job = identifier()
     con.execute("INSERT INTO jobs(id,owner,version,kind,config,state,stage,created) VALUES(?,?,?,?,?,'queued','Waiting for worker',?)",
                 (job, owner, version, kind, json.dumps(config), time.time()))
