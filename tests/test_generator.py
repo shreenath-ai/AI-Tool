@@ -1,0 +1,84 @@
+"""Offline smoke tests with synthetic metadata and a mock local model."""
+import json
+
+import httpx
+import pytest
+
+from scripts import generate_detector as gen
+from writinglab import detector_data as dd
+
+SOURCE = "We examined the effect of shade on the temperature of water in a lake. " * 7
+DRAFT = "The research team used an instrument to measure the temperature of a coastal lake. " * 7
+
+
+def fake_client(completion):
+    def respond(request):
+        assert request.url.host == "127.0.0.1" and request.url.port == 18082
+        return httpx.Response(200, json={"choices": [dict(finish_reason="stop",
+                                                       message={"content": completion})]})
+    return httpx.Client(base_url="http://127.0.0.1:18082", transport=httpx.MockTransport(respond))
+
+
+@pytest.fixture
+def data(tmp_path):
+    groups = {}
+    manifest = {"files": {}, "added": [], "protocol": dd.PROTOCOL, "config": dd.SPLIT_CONFIG}
+    for split in dd.SPLITS:
+        key = "arxiv:" + split
+        row = dict(id=key, title="Example research title", group=key, source="arxiv",
+                   subject="cs", area="cs", date="2020-01-03", licence="CC0-1.0", text=SOURCE,
+                   words=dd.word_count(SOURCE))
+        group = groups[key] = dict(split=split, reason="random")
+        directory = tmp_path / split
+        directory.mkdir()
+        for filename, record in [("human.jsonl", dd.human_record), ("requests.jsonl", dd.request_record)]:
+            path = directory / filename
+            path.write_text(dd.jsonl_text([record(row, group)]), encoding="utf-8")
+            if split == "test":
+                manifest["files"][filename] = dd.file_sha(path)
+    path = tmp_path / "splits.json"
+    path.write_text(json.dumps(dict(config=dd.SPLIT_CONFIG, groups=groups)), encoding="utf-8")
+    manifest["splits_sha256"] = dd.file_sha(path)
+    (tmp_path / "test/MANIFEST.json").write_text(json.dumps(manifest), encoding="utf-8")
+    return tmp_path
+
+
+def test_generation_and_resume(data):
+    row, _ = next(gen.requests_for(data, "train"))
+    assert gen.messages(row, "write")[1]["content"] == row["title"]
+    assert gen.messages(row, "polish")[1]["content"] == SOURCE
+    with fake_client(DRAFT) as c:
+        assert gen.run(data, "train", c, {}, 1, workers=2) == (2, 0, 0)
+        assert gen.run(data, "train", c, {}, 1) == (0, 2, 0)
+        with pytest.raises(ValueError, match="configuration"):
+            gen.run(data, "train", c, {"revision": "new"}, 1)
+    rows = dd.load_split(data, "train")
+    assert {r["variant"] for r in rows} == {"original", "write", "polish"}
+    assert all(r["group"] == "arxiv:train" for r in rows)
+    assert len(dd.load_split(data, "validation")) == 1
+
+
+@pytest.mark.parametrize("completion", [SOURCE, "", "Too short"])
+def test_invalid_responses_are_not_examples(data, completion):
+    with fake_client(completion) as client:
+        assert gen.run(data, "validation", client, {}, 1) == (0, 0, 2)
+    assert len(dd.load_split(data, "validation")) == 1
+
+
+def test_seal_synthetic_once(data):
+    with fake_client(DRAFT) as client:
+        gen.run(data, "test", client, {}, 1)
+        with pytest.raises(dd.SealedError, match="already sealed"):
+            gen.run(data, "test", client, {}, 1)
+    assert dd.verify_sealed(data)["added"][0]["rows"] == 2
+    assert not (data / "test/OPENED.json").exists()
+    assert not list((data / "generation-staging").rglob("*.jsonl"))
+
+
+def test_tamper_checks(data):
+    (data / "test/requests.jsonl").write_text("changed", encoding="utf-8")
+    with pytest.raises(dd.SealedError):
+        list(gen.requests_for(data, "test"))
+    (data / "test/OPENED.json").write_text("{}", encoding="utf-8")
+    with pytest.raises(dd.SealedError):
+        list(gen.requests_for(data, "train"))
