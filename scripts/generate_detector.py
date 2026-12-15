@@ -1,4 +1,4 @@
-"""Generate bounded, resumable detector-v2 examples with local Qwen or test-only Phi."""
+"""Generate bounded, resumable detector-v2 examples with local Qwen, development-only Mistral or test-only Phi."""
 import argparse
 from concurrent.futures import ThreadPoolExecutor
 import hashlib
@@ -19,6 +19,10 @@ from writinglab.text import sha  # noqa: E402
 MODEL = "Qwen2.5-1.5B-Instruct-Q4_K_M"
 WEIGHTS = "6a1a2eb6d15622bf3c96857206351ba97e1af16c30d7a74ee38970e434e9407e"
 FAMILY = "qwen"
+MISTRAL = "mistral"
+MISTRAL_MODEL = "Mistral-7B-Instruct-v0.3-Q4_K_M"
+MISTRAL_REVISION = "61fd4167fff3ab01ee1cfe0da183fa27a944db48"
+MISTRAL_WEIGHTS = "1270d22c0fbb3d092fb725d4d96c457b7b687a5f5a715abe1e818da303e562b6"
 HELD_OUT = "phi"
 PHI_MODEL = "Phi-3.5-mini-instruct-Q4_K_M"
 PHI_REVISION = "6d70da17e749a471ccb62ade694486011a75cda3"
@@ -83,6 +87,16 @@ def requests_for(root, split):
 
 
 def verify_model(client, lab, family=FAMILY):
+    if family == MISTRAL:
+        props = client.get("/props").raise_for_status().json()
+        model = (lab / "models" / (MISTRAL_MODEL + ".gguf")).resolve()
+        if Path(props["model_path"]).resolve() != model:
+            raise ValueError("Expected the pinned Mistral model")
+        with model.open("rb") as stream:
+            if hashlib.file_digest(stream, "sha256").hexdigest() != MISTRAL_WEIGHTS:
+                raise ValueError("Mistral weights failed verification")
+        return {"weights_sha256": MISTRAL_WEIGHTS, "revision": MISTRAL_REVISION,
+                "runtime": props["build_info"]}
     if family == HELD_OUT:
         props = client.get("/props").raise_for_status().json()
         model = (lab / "models" / (PHI_MODEL + ".gguf")).resolve()
@@ -140,9 +154,43 @@ def polish_requests(root, split):
     return selected
 
 
+def matched_requests(root, split):
+    """Match Qwen attempts including rejections, independent of model scores."""
+    if split not in ("train", "validation"):
+        raise ValueError("Mistral is restricted to development splits")
+    directory = root / "generated" / split
+    attempts = {p.stem for p in directory.glob("qwen-*.rejected")}
+    for path in directory.glob("qwen-*.jsonl"):
+        for row in dd.read_jsonl(path):
+            token = "qwen-" + sha(row["id"])
+            if row["family"] != FAMILY or token in attempts:
+                raise ValueError("Invalid or duplicate Qwen attempt")
+            attempts.add(token)
+    pairs = []
+    variants = {}
+    for request, licence in requests_for(root, split):
+        key = request["human_id"]
+        selected = []
+        for variant in dd.VARIANTS:
+            token = "qwen-" + sha(f"{key}:qwen2.5-1.5b:{variant}")
+            if token in attempts:
+                attempts.remove(token)
+                selected.append(variant)
+        if selected:
+            pairs.append((request, licence))
+            variants[key] = selected
+    if attempts or not pairs:
+        raise ValueError(f"Cannot match Qwen requests: {len(attempts)} unresolved")
+    return pairs, variants
+
+
 def run(root, split, client, provenance, groups, offset=0, workers=1, family=FAMILY, *, polish_missing=False):
     """Fixed-size, disjoint slices of one deterministic ordering, with resumable staging."""
-    if family not in (FAMILY, HELD_OUT) or (family == HELD_OUT and split != "test"):
+    if family == MISTRAL and (split not in ("train", "validation") or polish_missing
+                              or provenance.get("weights_sha256") != MISTRAL_WEIGHTS
+                              or provenance.get("revision") != MISTRAL_REVISION):
+        raise ValueError("Mistral requires development splits and verified provenance")
+    if family not in (FAMILY, HELD_OUT, MISTRAL) or (family == HELD_OUT and split != "test"):
         raise ValueError("Phi is reserved for test groups")
     if family == HELD_OUT and provenance.get("weights_sha256") != PHI_WEIGHTS:
         raise ValueError("Missing Phi provenance")
@@ -152,7 +200,14 @@ def run(root, split, client, provenance, groups, offset=0, workers=1, family=FAM
         raise ValueError("Use one to four local slots")
     if groups < 1 or offset < 0:
         raise ValueError("A positive generation limit is required.")
-    if polish_missing:
+    variants = {}
+    if family == MISTRAL:
+        model, slug = MISTRAL_MODEL, "mistral-7b-v0.3"
+        pairs, variants = matched_requests(root, split)
+        requests = pairs[offset:offset+groups]
+        if not requests:
+            raise ValueError("No matching groups")
+    elif polish_missing:
         if family != FAMILY or offset:
             raise ValueError("Missing groups require Qwen and zero offset")
         requests = polish_requests(root, split)[:groups]
@@ -185,7 +240,8 @@ def run(root, split, client, provenance, groups, offset=0, workers=1, family=FAM
     jobs = []
     skipped = rejected = saved = 0
     for request, licence in requests:
-        for variant in (("polish",) if polish_missing else dd.VARIANTS):
+        default = ("polish",) if polish_missing else dd.VARIANTS
+        for variant in variants.get(request["human_id"], default):
             key = f"{request['human_id']}:{slug}:{variant}"
             payload = dict(SETTINGS, model="local-rewriter", messages=messages(request, variant),
                            max_tokens=min(2304, 3 * request["words"] + 100))
@@ -252,12 +308,14 @@ def main():
     parser.add_argument("--lab", type=Path, default=ROOT, help="Local model installation root")
     parser.add_argument("--data", type=Path, default=ROOT / "datasets/detector-v2")
     parser.add_argument("--split", choices=dd.SPLITS, required=True)
-    parser.add_argument("--family", choices=(FAMILY, HELD_OUT), default=FAMILY)
+    parser.add_argument("--family", choices=(FAMILY, HELD_OUT, MISTRAL), default=FAMILY)
     parser.add_argument("--groups", type=int, default=1, help="Up to two calls per group")
     parser.add_argument("--workers", type=int, default=1, choices=range(1, 5))
     parser.add_argument("--offset", type=int, default=0)
     parser.add_argument("--polish-missing", action="store_true")
     args = parser.parse_args()
+    if args.family == MISTRAL and args.split == "test":
+        parser.error("Mistral is restricted to development splits")
     if args.polish_missing:
         if args.split == "test" or args.family != FAMILY or args.offset:
             parser.error("Use Qwen train/validation with zero offset")
@@ -267,7 +325,7 @@ def main():
     if args.family == HELD_OUT and args.split != "test":
         parser.error("Phi is reserved for test groups")
     key = (args.lab / "runtime/overnight/codex-llama.key").read_text(encoding="utf-8").strip()
-    with httpx.Client(base_url="http://127.0.0.1:18082", timeout=240, trust_env=False,
+    with httpx.Client(base_url="http://127.0.0.1:18082", timeout=1200 if args.family == MISTRAL else 240, trust_env=False,
                       follow_redirects=False, headers={"Authorization": "Bearer " + key}) as client:
         provenance = verify_model(client, args.lab, args.family)
         saved, skipped, rejected = run(args.data, args.split, client, provenance, args.groups, args.offset, args.workers, args.family,

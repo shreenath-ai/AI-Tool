@@ -118,3 +118,28 @@ def test_polish_selection(monkeypatch):
              for key, group in [("arxiv:a", "used"), ("pmc:b", "new"), ("pmc:c", "new")]]
     monkeypatch.setattr(gen, "requests_for", lambda *_: iter(pairs))
     assert gen.polish_requests(None, "validation") == [pairs[1]]
+
+
+def test_mistral_matches_attempts_and_resumes(data):
+    proof = dict(weights_sha256=gen.MISTRAL_WEIGHTS, revision=gen.MISTRAL_REVISION)
+    with fake_client(DRAFT) as c:
+        gen.run(data, "train", c, {}, 1, polish_missing=True)
+        assert gen.run(data, "train", c, proof, 1, family=gen.MISTRAL) == (1, 0, 0)
+        assert gen.run(data, "train", c, proof, 1, family=gen.MISTRAL) == (0, 1, 0)
+        with pytest.raises(ValueError, match="development"):
+            gen.run(data, "test", c, proof, 1, family=gen.MISTRAL)
+        with pytest.raises(ValueError, match="provenance"):
+            gen.run(data, "train", c, {}, 1, family=gen.MISTRAL)
+    rows = [r for r in dd.load_split(data, "train") if r.get("family") == gen.MISTRAL]
+    assert [r["variant"] for r in rows] == ["polish"]
+
+
+def test_mistral_includes_qwen_rejections(data):
+    with fake_client("") as c:
+        gen.run(data, "validation", c, {}, 1)
+    pairs, variants = gen.matched_requests(data, "validation")
+    assert len(pairs) == 1
+    assert set(variants["arxiv:validation"]) == {"polish", "write"}
+    (data / "generated/validation/qwen-invalid.rejected").touch()
+    with pytest.raises(ValueError, match="unresolved"):
+        gen.matched_requests(data, "validation")
