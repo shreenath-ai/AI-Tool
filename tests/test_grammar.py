@@ -218,3 +218,16 @@ def test_checker_not_running_fails_cleanly(owner, monkeypatch):
 def test_me_lists_disabled_rules_with_reasons(owner):
     info = owner.get("/api/me").json()["grammar"]
     assert "en-GB" in info["variants"] and all(info["disabled_rules"].values())
+
+
+def test_deployment_keeps_the_checker_local():
+    from writinglab.config import ROOT
+    unit = (ROOT / "deploy" / "linux" / "systemd" / "writinglab-grammar.service").read_text(encoding="utf-8")
+    command = next(line for line in unit.splitlines() if line.startswith("ExecStart="))
+    assert "User=writinglab" in unit and "IPAddressDeny=any" in unit and "MemoryMax=" in unit
+    assert "--port 8082" in command and "--public" not in command
+    start = (ROOT / "start.ps1").read_text(encoding="utf-8")
+    assert "'--public'" not in start and "'8082'" in start
+    install = (ROOT / "deploy" / "linux" / "install.sh").read_text(encoding="utf-8")
+    assert "setup_models.py\" grammar" in install and "writinglab-grammar" in install
+    assert "cacheSize=0" in (ROOT / "deploy" / "linux" / "languagetool.properties").read_text(encoding="utf-8")

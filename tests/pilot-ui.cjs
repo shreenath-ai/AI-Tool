@@ -28,14 +28,20 @@ async function run(browser) {
       return route.fulfill({path:path.join(__dirname,'..',key==='/'?'static/index.html':key.slice(1))});
     }
     let json;
-    if (key==='/api/me') json={authenticated:signedIn,name:'Tester',web_search_configured:configured};
+    if (key==='/api/me') json={authenticated:signedIn,name:'Tester',web_search_configured:configured,grammar:{version:'test',variants:{'en-GB':'British English','en-US':'American English'},disabled_rules:{EN_QUOTES:'curly quotes'},disabled_categories:{}}};
     else if (key==='/api/documents') json=docs;
     else if (key==='/api/logout') { signedIn=false; json={}; }
     else if (key==='/api/jobs' && expired) {
       signedIn=false;
       return route.fulfill({status:401,json:{detail:'AUTH_REQUIRED: Sign in to continue.'}});
     }
-    else if (key==='/api/jobs') json=[{kind:'rewrite',state:'succeeded',id:'review',created:1700000000}];
+    else if (key==='/api/jobs') json=[{kind:'rewrite',state:'succeeded',id:'review',created:1700000000},{kind:'grammar',state:'succeeded',id:'grammar1',version:'B',created:1700000001}];
+    else if (key==='/api/jobs/grammar1') json={kind:'grammar',version:'B',config:{language:'en-US'},result:{version_id:'B',checked_words:13,variant_label:'American English',issues:[
+      {id:'g1',start:11,end:20,original:'contained',message:'Use the present tense here?',kind:'grammar',replacements:['contains']},
+      {id:'g2',start:11,end:24,original:'contained two',message:'Overlapping problem.',kind:'style',replacements:['had two']},
+      {id:'g3',start:33,end:44,original:'Researchers',message:'Possible spelling mistake.',kind:'spelling',replacements:['Researcher']}]}};
+    else if (key==='/api/grammar') { sent.push(req.postDataJSON()); json={job_id:'grammar2'}; }
+    else if (key==='/api/grammar/grammar1/accept') { sent.push(req.postDataJSON()); json={version_id:'A'}; }
     else if (key==='/api/jobs/review') json={kind:'rewrite',version:'A',config:{start:0,end:text.length,protected:['two groups']},result:{
       original:text, revised:'The sample contained three groups.', diff:[],
       preservation:{changes:[{action:'removed',category:'written_numbers',value:'two',count:1}]}
@@ -99,7 +105,7 @@ async function run(browser) {
   assert(await button('search-box').isHidden());
   assert.equal(await button('source-urls').inputValue(),'');
   await page.locator('[data-tab=activity]').click();
-  await page.getByText('View result',{exact:true}).click();
+  await page.getByText('View result',{exact:true}).first().click();
   await button('revision-content').waitFor();
   assert.equal(await button('protected-items').inputValue(),'two groups');
   assert(await button('accept-revision').isDisabled());
@@ -115,9 +121,37 @@ async function run(browser) {
   await page.locator('[data-tab=rewrite]').click();
   assert(await button('revision-content').isVisible());
   assert.equal(await button('protected-items').inputValue(),'two groups');
+  // Grammar: suggestions change nothing until the student accepts one, ticks the box and saves.
+  await page.locator('[data-tab=activity]').click();
+  await page.getByText('View result',{exact:true}).nth(1).click();
+  await button('grammar-card-g1').waitFor();
+  assert(await button('grammar-tab').isVisible());
+  assert.equal(await button('grammar-language').inputValue(),'en-US');
+  assert.equal(await button('grammar-count').textContent(),'3');
+  assert(await button('save-grammar').isDisabled());
+  const before=sent.length;
+  await button('grammar-card-g1').getByRole('button',{name:'Use “contains”'}).click();
+  assert.equal(await button('grammar-text').locator('ins').textContent(),'contains');
+  assert(await button('grammar-card-g2').getByRole('button',{name:'Use “had two”'}).isDisabled());
+  assert.equal(sent.length,before);
+  assert(await button('save-grammar').isDisabled());
+  await button('grammar-card-g3').getByRole('button',{name:'Ignore'}).click();
+  assert(await button('grammar-card-g3').count()===0);
+  await click('grammar-reviewed');
+  assert(await button('save-grammar').isEnabled());
+  const saved=page.waitForResponse(r=>r.url().endsWith('/api/grammar/grammar1/accept'));
+  await click('save-grammar');
+  await saved;
+  assert.deepEqual(sent[before],{reviewed:true,fixes:{g1:'contains'}});
+  await page.locator('[data-tab=grammar]').click();
+  await button('grammar-document').selectOption('B');
+  const queued=page.waitForResponse(r=>r.url().endsWith('/api/grammar'));
+  await click('run-grammar');
+  await queued;
+  assert.deepEqual(sent[before+1],{version_id:'B',language:'en-US'});
   for(const width of [320,390,820,1280]){
     await page.setViewportSize({width,height:820});
-    for(const tab of ['rewrite','activity','analyse']){
+    for(const tab of ['grammar','rewrite','activity','analyse']){
       await page.locator('[data-tab='+tab+']').click();
       await checkWidth();
     }

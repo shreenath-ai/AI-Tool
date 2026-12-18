@@ -1,0 +1,100 @@
+{"id": "e01", "split": "dev", "kind": "error", "category": "subject_verb", "text": "The results of the survey shows a clear trend.", "wrong": "shows", "fixed": "The results of the survey show a clear trend."}
+{"id": "e02", "split": "test", "kind": "error", "category": "subject_verb", "text": "Each of the participants were given a consent form.", "wrong": "were", "fixed": "Each of the participants was given a consent form."}
+{"id": "e03", "split": "dev", "kind": "error", "category": "subject_verb", "text": "This method have several advantages over the old one.", "wrong": "have", "fixed": "This method has several advantages over the old one."}
+{"id": "e04", "split": "test", "kind": "error", "category": "subject_verb", "text": "The data clearly shows that he don't agree with the policy.", "wrong": "don't", "fixed": "The data clearly shows that he doesn't agree with the policy."}
+{"id": "e05", "split": "dev", "kind": "error", "category": "subject_verb", "text": "She work in a laboratory near the university.", "wrong": "work", "fixed": "She works in a laboratory near the university."}
+{"id": "e06", "split": "test", "kind": "error", "category": "subject_verb", "text": "There is many reasons for this decline in sales.", "wrong": "is", "fixed": "There are many reasons for this decline in sales."}
+{"id": "e07", "split": "dev", "kind": "error", "category": "article", "text": "I am studying at an university in London.", "wrong": "an", "fixed": "I am studying at a university in London."}
+{"id": "e08", "split": "test", "kind": "error", "category": "article", "text": "He gave a interesting talk about climate policy.", "wrong": "a", "fixed": "He gave an interesting talk about climate policy."}
+{"id": "e09", "split": "dev", "kind": "error", "category": "article", "text": "It took me a hour to finish the experiment.", "wrong": "a", "fixed": "It took me an hour to finish the experiment."}
+{"id": "e10", "split": "test", "kind": "error", "category": "article", "text": "This is an useful tool for data analysis.", "wrong": "an", "fixed": "This is a useful tool for data analysis."}
+{"id": "e11", "split": "dev", "kind": "error", "category": "confused", "text": "Its important to check the sample size first.", "wrong": "Its", "fixed": "It's important to check the sample size first."}
+{"id": "e12", "split": "test", "kind": "error", "category": "confused", "text": "The company lost it's main investor last year.", "wrong": "it's", "fixed": "The company lost its main investor last year."}
+{"id": "e13", "split": "dev", "kind": "error", "category": "confused", "text": "The students submitted there reports on time.", "wrong": "there", "fixed": "The students submitted their reports on time."}
+{"id": "e14", "split": "test", "kind": "error", "category": "confused", "text": "Their are three main limitations to this study.", "wrong": "Their", "fixed": "There are three main limitations to this study."}
+{"id": "e15", "split": "dev", "kind": "error", "category": "confused", "text": "The new rule will effect every student in the department.", "wrong": "effect", "fixed": "The new rule will affect every student in the department."}
+{"id": "e16", "split": "test", "kind": "error", "category": "confused", "text": "The policy had a strong affect on local farmers.", "wrong": "affect", "fixed": "The policy had a strong effect on local farmers."}
+{"id": "e17", "split": "dev", "kind": "error", "category": "confused", "text": "The sample was smaller then we expected.", "wrong": "then", "fixed": "The sample was smaller than we expected."}
+{"id": "e18", "split": "test", "kind": "error", "category": "confused", "text": "We need to loose some weight from the design.", "wrong": "loose", "fixed": "We need to lose some weight from the design."}
+{"id": "e19", "split": "dev", "kind": "error", "category": "confused", "text": "Your welcome to join the reading group.", "wrong": "Your", "fixed": "You're welcome to join the reading group."}
+{"id": "e20", "split": "test", "kind": "error", "category": "confused", "text": "I could of finished the essay earlier.", "wrong": "could of", "fixed": "I could have finished the essay earlier."}
+{"id": "e21", "split": "dev", "kind": "error", "category": "verb_form", "text": "The participants were ask to complete a short survey.", "wrong": "ask", "fixed": "The participants were asked to complete a short survey."}
+{"id": "e22", "split": "test", "kind": "error", "category": "verb_form", "text": "She has went to the library every day this week.", "wrong": "went", "fixed": "She has gone to the library every day this week."}
+{"id": "e23", "split": "dev", "kind": "error", "category": "verb_form", "text": "We should considered the costs before we start.", "wrong": "considered", "fixed": "We should consider the costs before we start."}
+{"id": "e24", "split": "test", "kind": "error", "category": "verb_form", "text": "He did not knew the answer to the last question.", "wrong": "knew", "fixed": "He did not know the answer to the last question."}
+{"id": "e25", "split": "dev", "kind": "error", "category": "verb_form", "text": "The experiment was conduct in two phases.", "wrong": "conduct", "fixed": "The experiment was conducted in two phases."}
+{"id": "e26", "split": "test", "kind": "error", "category": "verb_form", "text": "They can to use the software without a licence.", "wrong": "can to", "fixed": "They can use the software without a licence."}
+{"id": "e27", "split": "dev", "kind": "error", "category": "plural", "text": "The study included many informations about the patients.", "wrong": "informations", "fixed": "The study included much information about the patients."}
+{"id": "e28", "split": "test", "kind": "error", "category": "plural", "text": "We collected two hundred sample from the river.", "wrong": "sample", "fixed": "We collected two hundred samples from the river."}
+{"id": "e29", "split": "dev", "kind": "error", "category": "plural", "text": "These childs were born after the policy changed.", "wrong": "childs", "fixed": "These children were born after the policy changed."}
+{"id": "e30", "split": "test", "kind": "error", "category": "plural", "text": "Several researcher have studied this question.", "wrong": "researcher", "fixed": "Several researchers have studied this question."}
+{"id": "e31", "split": "dev", "kind": "error", "category": "comparison", "text": "The second model is more better than the first.", "wrong": "more better", "fixed": "The second model is better than the first."}
+{"id": "e32", "split": "test", "kind": "error", "category": "comparison", "text": "This is the most easiest way to solve the problem.", "wrong": "most easiest", "fixed": "This is the easiest way to solve the problem."}
+{"id": "e33", "split": "dev", "kind": "error", "category": "double_word", "text": "The the results were published in 2021.", "wrong": "The the", "fixed": "The results were published in 2021."}
+{"id": "e34", "split": "test", "kind": "error", "category": "double_word", "text": "We used a a simple linear model.", "wrong": "a a", "fixed": "We used a simple linear model."}
+{"id": "e35", "split": "dev", "kind": "error", "category": "spelling", "text": "The results were very sucessful in both groups.", "wrong": "sucessful", "fixed": "The results were very successful in both groups."}
+{"id": "e36", "split": "test", "kind": "error", "category": "spelling", "text": "This is a common occurence in small samples.", "wrong": "occurence", "fixed": "This is a common occurrence in small samples."}
+{"id": "e37", "split": "dev", "kind": "error", "category": "spelling", "text": "We recieved the data from the ministry.", "wrong": "recieved", "fixed": "We received the data from the ministry."}
+{"id": "e38", "split": "test", "kind": "error", "category": "spelling", "text": "The goverment changed the law in 2019.", "wrong": "goverment", "fixed": "The government changed the law in 2019."}
+{"id": "e39", "split": "dev", "kind": "error", "category": "spelling", "text": "It is neccessary to repeat the test.", "wrong": "neccessary", "fixed": "It is necessary to repeat the test."}
+{"id": "e40", "split": "test", "kind": "error", "category": "spelling", "text": "The enviroment of the city has improved.", "wrong": "enviroment", "fixed": "The environment of the city has improved."}
+{"id": "e41", "split": "dev", "kind": "error", "category": "spelling", "text": "The arguement in this paper is weak.", "wrong": "arguement", "fixed": "The argument in this paper is weak."}
+{"id": "e42", "split": "test", "kind": "error", "category": "spelling", "text": "We will definately repeat the survey next year.", "wrong": "definately", "fixed": "We will definitely repeat the survey next year."}
+{"id": "e43", "split": "dev", "kind": "error", "category": "preposition", "text": "We will discuss about the limitations in Section 5.", "wrong": "discuss about", "fixed": "We will discuss the limitations in Section 5."}
+{"id": "e44", "split": "test", "kind": "error", "category": "preposition", "text": "The students are good in mathematics but weak in writing.", "wrong": "good in", "fixed": "The students are good at mathematics but weak in writing."}
+{"id": "e45", "split": "dev", "kind": "error", "category": "preposition", "text": "This depends of the size of the sample.", "wrong": "depends of", "fixed": "This depends on the size of the sample."}
+{"id": "e46", "split": "test", "kind": "error", "category": "preposition", "text": "I am interested for the history of science.", "wrong": "interested for", "fixed": "I am interested in the history of science."}
+{"id": "e47", "split": "dev", "kind": "error", "category": "word_order", "text": "I don't know what is the answer to this question.", "wrong": "what is the answer", "fixed": "I don't know what the answer to this question is."}
+{"id": "e48", "split": "test", "kind": "error", "category": "modal", "text": "He must to submit the form before Friday.", "wrong": "must to", "fixed": "He must submit the form before Friday."}
+{"id": "e49", "split": "dev", "kind": "error", "category": "pronoun", "text": "Me and my supervisor wrote the first draft.", "wrong": "Me and my supervisor", "fixed": "My supervisor and I wrote the first draft."}
+{"id": "e50", "split": "test", "kind": "error", "category": "agreement", "text": "This results are not statistically significant.", "wrong": "This", "fixed": "These results are not statistically significant."}
+{"id": "e51", "split": "dev", "kind": "error", "category": "agreement", "text": "These method gave similar results.", "wrong": "These", "fixed": "This method gave similar results."}
+{"id": "e52", "split": "test", "kind": "error", "category": "capital", "text": "the second experiment was repeated in March.", "wrong": "the", "fixed": "The second experiment was repeated in March."}
+{"id": "e53", "split": "dev", "kind": "error", "category": "punctuation", "text": "However the results were not significant.", "wrong": "However", "fixed": "However, the results were not significant."}
+{"id": "e54", "split": "test", "kind": "error", "category": "punctuation", "text": "The study was small , but the effect was clear.", "wrong": " ,", "fixed": "The study was small, but the effect was clear."}
+{"id": "e55", "split": "dev", "kind": "error", "category": "uncountable", "text": "The researchers gave us many advices on the method.", "wrong": "advices", "fixed": "The researchers gave us much advice on the method."}
+{"id": "e56", "split": "test", "kind": "error", "category": "uncountable", "text": "We bought new equipments for the laboratory.", "wrong": "equipments", "fixed": "We bought new equipment for the laboratory."}
+{"id": "e57", "split": "dev", "kind": "error", "category": "tense", "text": "Last year the team publish three papers.", "wrong": "publish", "fixed": "Last year the team published three papers."}
+{"id": "e58", "split": "test", "kind": "error", "category": "tense", "text": "Yesterday we have finished the final round of interviews.", "wrong": "have finished", "fixed": "Yesterday we finished the final round of interviews."}
+{"id": "e59", "split": "dev", "kind": "error", "category": "less_fewer", "text": "There were less participants in the second round.", "wrong": "less", "fixed": "There were fewer participants in the second round."}
+{"id": "e60", "split": "test", "kind": "error", "category": "negative", "text": "The method doesn't need no special training.", "wrong": "doesn't need no", "fixed": "The method doesn't need any special training."}
+{"id": "c01", "split": "dev", "kind": "correct", "category": "correct", "text": "The results of the survey show a clear trend over the three years."}
+{"id": "c02", "split": "test", "kind": "correct", "category": "correct", "text": "Each participant was given a consent form before the interview."}
+{"id": "c03", "split": "dev", "kind": "correct", "category": "correct", "text": "We analysed the data with a mixed-effects model (Smith et al., 2020)."}
+{"id": "c04", "split": "test", "kind": "correct", "category": "correct", "text": "The difference was significant (p < 0.05) in both groups."}
+{"id": "c05", "split": "dev", "kind": "correct", "category": "correct", "text": "Table 2 shows the mean scores for each group."}
+{"id": "c06", "split": "test", "kind": "correct", "category": "correct", "text": "As shown in Figure 3, the error decreases as the sample size grows."}
+{"id": "c07", "split": "dev", "kind": "correct", "category": "correct", "text": "The programme was evaluated by an independent team in 2019."}
+{"id": "c08", "split": "test", "kind": "correct", "category": "correct", "text": "Participants completed the questionnaire in about 20 minutes."}
+{"id": "c09", "split": "dev", "kind": "correct", "category": "correct", "text": "These findings are consistent with earlier work [12, 14]."}
+{"id": "c10", "split": "test", "kind": "correct", "category": "correct", "text": "The authors argue that the policy had little effect on wages."}
+{"id": "c11", "split": "dev", "kind": "correct", "category": "correct", "text": "Data were collected from 240 students at two universities in India."}
+{"id": "c12", "split": "test", "kind": "correct", "category": "correct", "text": "However, the effect disappeared after controlling for income."}
+{"id": "c13", "split": "dev", "kind": "correct", "category": "correct", "text": "In this essay, I argue that online learning can widen access to education."}
+{"id": "c14", "split": "test", "kind": "correct", "category": "correct", "text": "The colour of the solution changed from blue to green."}
+{"id": "c15", "split": "dev", "kind": "correct", "category": "correct", "text": "The organisation analysed its spending over the previous decade."}
+{"id": "c16", "split": "test", "kind": "correct", "category": "correct", "text": "Although the sample was small, the results were robust."}
+{"id": "c17", "split": "dev", "kind": "correct", "category": "correct", "text": "The model was trained for 50 epochs with a learning rate of 0.001."}
+{"id": "c18", "split": "test", "kind": "correct", "category": "correct", "text": "The interviews were transcribed and coded by two researchers."}
+{"id": "c19", "split": "dev", "kind": "correct", "category": "correct", "text": "We thank the reviewers for their helpful comments."}
+{"id": "c20", "split": "test", "kind": "correct", "category": "correct", "text": "Chapter 4 discusses the implications for teachers and policymakers."}
+{"id": "c21", "split": "dev", "kind": "correct", "category": "correct", "text": "Students who attended the workshop wrote longer essays."}
+{"id": "c22", "split": "test", "kind": "correct", "category": "correct", "text": "The ratio of men to women in the sample was roughly equal."}
+{"id": "c23", "split": "dev", "kind": "correct", "category": "correct", "text": "This approach, first proposed by Vygotsky, is still widely used."}
+{"id": "c24", "split": "test", "kind": "correct", "category": "correct", "text": "Our hypothesis was that the intervention would reduce anxiety."}
+{"id": "c25", "split": "dev", "kind": "correct", "category": "correct", "text": "The survey was distributed by email and on social media."}
+{"id": "c26", "split": "test", "kind": "correct", "category": "correct", "text": "Mean age was 21.4 years (SD = 2.3)."}
+{"id": "c27", "split": "dev", "kind": "correct", "category": "correct", "text": "The village had no electricity until the late 1990s."}
+{"id": "c28", "split": "test", "kind": "correct", "category": "correct", "text": "The results suggest that further research is needed."}
+{"id": "c29", "split": "dev", "kind": "correct", "category": "correct", "text": "Neither of the two methods was accurate enough."}
+{"id": "c30", "split": "test", "kind": "correct", "category": "correct", "text": "A number of studies have examined this relationship."}
+{"id": "c31", "split": "dev", "kind": "correct", "category": "correct", "text": "The committee has not yet reached a decision."}
+{"id": "c32", "split": "test", "kind": "correct", "category": "correct", "text": "Fewer than half of the respondents agreed with the statement."}
+{"id": "c33", "split": "dev", "kind": "correct", "category": "correct", "text": "The theory, however, does not explain every case."}
+{"id": "c34", "split": "test", "kind": "correct", "category": "correct", "text": "We used Python 3.11 and the scikit-learn library."}
+{"id": "c35", "split": "dev", "kind": "correct", "category": "correct", "text": "The rate of inflation rose sharply in 2022."}
+{"id": "c36", "split": "test", "kind": "correct", "category": "correct", "text": "Most respondents preferred the second option."}
+{"id": "c37", "split": "dev", "kind": "correct", "category": "correct", "text": "The hospital serves patients from rural areas of Kerala and Tamil Nadu."}
+{"id": "c38", "split": "test", "kind": "correct", "category": "correct", "text": "The essay compares the economic policies of the two governments."}
+{"id": "c39", "split": "dev", "kind": "correct", "category": "correct", "text": "It is important to note that the data are self-reported."}
+{"id": "c40", "split": "test", "kind": "correct", "category": "correct", "text": "The participants' responses were anonymised before analysis."}

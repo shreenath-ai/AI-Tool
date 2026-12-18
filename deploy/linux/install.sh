@@ -31,7 +31,7 @@ say() { printf '\n== %s\n' "$*"; }
 say "System packages"
 export DEBIAN_FRONTEND=noninteractive
 apt-get update -q
-apt-get install -y -q --no-install-recommends git ca-certificates curl build-essential cmake
+apt-get install -y -q --no-install-recommends git ca-certificates curl build-essential cmake openjdk-21-jre-headless
 [ "${WRITINGLAB_SKIP_HTTPS:-0}" = 1 ] || apt-get install -y -q --no-install-recommends caddy
 
 say "Python 3.13 or newer"
@@ -88,6 +88,8 @@ fi
 say "Rewriting model"
 WRITINGLAB_MODELS="$APP/models" WRITINGLAB_RUNTIME_VERSION="llama.cpp $LLAMA_TAG (built from source)" \
   "$APP/.venv/bin/python" "$APP/scripts/setup_models.py"
+say "Grammar checker (LanguageTool, local only)"
+WRITINGLAB_MODELS="$APP/models" "$APP/.venv/bin/python" "$APP/scripts/setup_models.py" grammar
 chmod -R a+rX "$APP/models"
 if [ ! -f "$APP/models/detector/manifest.json" ]; then
   echo "No detector model installed: the AI-writing check shows 'Not trained yet' until a detector"
@@ -123,8 +125,8 @@ chmod 0640 "$ETC/writinglab.env"
 say "Services"
 install -m 0644 "$HERE"/systemd/writinglab-*.service /etc/systemd/system/
 systemctl daemon-reload
-systemctl enable -q writinglab-model writinglab-web writinglab-worker
-systemctl restart writinglab-model writinglab-web writinglab-worker
+systemctl enable -q writinglab-model writinglab-grammar writinglab-web writinglab-worker
+systemctl restart writinglab-model writinglab-grammar writinglab-web writinglab-worker
 
 if [ "${WRITINGLAB_SKIP_HTTPS:-0}" != 1 ]; then
   say "HTTPS (Caddy)"
@@ -152,7 +154,7 @@ for _ in $(seq 30); do
   sleep 2
 done
 curl -fsS -H "Host: $DOMAIN" http://127.0.0.1:8765/api/me && echo
-systemctl --no-pager --lines=0 status writinglab-model writinglab-web writinglab-worker | grep -E '^(●|     Active)'
+systemctl --no-pager --lines=0 status writinglab-model writinglab-grammar writinglab-web writinglab-worker | grep -E '^(●|     Active)'
 cat <<DONE
 
 Writing Lab is installed for https://$DOMAIN

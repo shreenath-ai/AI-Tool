@@ -37,10 +37,14 @@ rm -f /tmp/wl-check.txt
 [ "$code" = 401 ] && pass "Uploads reach the app with a length (sign-in required)" || fail "Upload answered $code (expected 401; 411 means the proxy changed the body)"
 
 listen="$(ss -ltnH 2>/dev/null | awk '{print $4}')"
-if grep -Eq '(^|[^0-9.])(0\.0\.0\.0|\*|\[::\]):(8765|8081)$' <<<"$listen"; then fail "App or model port listens on all interfaces"
-else pass "App and model listen on 127.0.0.1 only"; fi
+if grep -Eq '(^|[^0-9.])(0\.0\.0\.0|\*|\[::\]):(8765|8081|8082)$' <<<"$listen"; then fail "App, model or grammar port listens on all interfaces"
+else pass "App, model and grammar checker listen on 127.0.0.1 only"; fi
 
-for unit in writinglab-model writinglab-web writinglab-worker; do
+for _ in $(seq 30); do curl -fsS -o /dev/null http://127.0.0.1:8082/v2/languages 2>/dev/null && break; sleep 2; done
+reply="$(curl -sS --max-time 30 -d language=en-GB --data-urlencode 'text=This are a test.' http://127.0.0.1:8082/v2/check 2>/dev/null)"
+grep -q '"matches":\[{' <<<"$reply" && pass "Grammar checker answers on 127.0.0.1:8082" || fail "Grammar checker did not answer on 127.0.0.1:8082"
+
+for unit in writinglab-model writinglab-grammar writinglab-web writinglab-worker; do
   systemctl is-active -q "$unit" && pass "$unit running" || fail "$unit not running"
   user="$(systemctl show -p User --value "$unit")"
   [ "$user" = writinglab ] && pass "$unit runs as writinglab" || fail "$unit runs as '$user'"
