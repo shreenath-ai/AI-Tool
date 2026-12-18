@@ -34,6 +34,8 @@ def once():
     return True
 
 def main():
+    from .grammar import check_url
+    check_url()  # refuse a grammar checker that is not on this machine
     db.init()
     # One worker by default; atomic job claims remain safe if another is started.
     print("Writing Lab worker ready", flush=True)

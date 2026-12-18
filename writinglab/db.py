@@ -65,11 +65,11 @@ def write_json(path, value):
 def extraction(version):
     return read_json(version_path(version) / "extraction.json")
 
-# The worker takes short jobs (extraction, analysis) before Humanizer revisions, oldest first within each group.
+# The worker takes short jobs (extraction, analysis, grammar check) before Humanizer revisions, oldest first within each group.
 # A revision ties up the model for 10-30 s; an extraction takes about 1 s and should not wait behind it.
 QUEUE_PRIORITY = "CASE kind WHEN 'rewrite' THEN 1 ELSE 0 END"
 # Cautious seconds per job, used only to tell a waiting student roughly how long the wait is.
-JOB_ESTIMATE_SECONDS = {"extract": 5, "analyse": 10, "rewrite": 30}
+JOB_ESTIMATE_SECONDS = {"extract": 5, "analyse": 10, "grammar": 15, "rewrite": 30}
 
 def queue_position(con, job):
     """Jobs that will run before this queued job, and a cautious wait estimate in whole minutes."""
@@ -95,6 +95,8 @@ def new_job(con, owner, version, kind, config, key=None):
             return existing['job']
     if con.execute("SELECT count(*) FROM jobs WHERE owner=? AND state IN ('queued','running')", (owner,)).fetchone()[0] >= 3:
         raise ValueError("QUEUE_LIMIT: At most three active jobs per user.")
+    if kind == "grammar" and con.execute("SELECT 1 FROM jobs WHERE owner=? AND kind='grammar' AND state IN ('queued','running')", (owner,)).fetchone():
+        raise ValueError("GRAMMAR_BUSY: Your last grammar check is still waiting or running. You can start another one when it has finished.")
     if kind == "rewrite":
         from .config import DAILY_REVISIONS
         if con.execute("SELECT 1 FROM jobs WHERE owner=? AND kind='rewrite' AND state IN ('queued','running')", (owner,)).fetchone():
