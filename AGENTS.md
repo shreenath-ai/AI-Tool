@@ -40,7 +40,7 @@ An invite-only beta on a real website by **1 January 2027**, for international s
 | Hosting | Loopback only | HTTPS server, secure cookies, allowed hosts | Kit done and tested in a local Ubuntu 24.04 system (`deploy/linux/`); needs the server and a host name |
 | Safety | Parser and URL fetcher not isolated, no parser memory limit | Fix before outside uploads | Done (PR #3); low-privilege service account still needed on the host |
 | Privacy | No privacy notice | Write it; review provider terms | Draft done (PR #2, #4); founder decisions in `docs/PILOT-PRIVACY.md` |
-| Grammar | No grammar check (founder decision, 18 December) | Local checker, review before save | Done on branch `claude/frosty-leakey-49f34c`, not merged: LanguageTool 6.6 on 127.0.0.1:8082, Grammar tab, 23 of 30 new student-style errors caught, 0 of 20 correct sentences marked, about 10 marks per 1,000 words on published text (`docs/GRAMMAR.md`). Needs the server install and a timing run there |
+| Grammar | No grammar check (founder decision, 18 December) | Local checker, review before save | Done, merged into `main` on 22 December (PR #5, merge 8e359fb): LanguageTool 6.6 on 127.0.0.1:8082, Grammar tab, 23 of 30 new student-style errors caught, 0 of 20 correct sentences marked, about 10 marks per 1,000 words on published text (`docs/GRAMMAR.md`). Needs the server install and a timing run there |
 | Recovery and capacity | Untested | Test off-host recovery and load | Off-server copy and restore drill pass locally. Load test (`scripts/load_test.py`, `docs/CAPACITY.md`): 1–20 students at once on 2 CPUs, 0 failures; jobs run one at a time, so 20 at once wait about 8 min (one revision ≈ 12 s on quiet CPUs). Done: account limit set by `WRITINGLAB_MAX_ACCOUNTS` (default 3: founder must raise it), extractions and analyses run before revisions, one revision at a time per student, optional daily limit (`WRITINGLAB_DAILY_REVISIONS`, off), waiting jobs show "N jobs ahead of yours (about M minutes)". Still to do: re-run on the real server |
 
 ## Dates
@@ -62,7 +62,7 @@ Detector status on 14 December: 3,184 human texts, 2,660 PERSUADE essays and 217
 3. Similarity: moved clauses that are also reworded. Done on 14 December (branch `claude/similarity-moved-reworded`, not merged): hand-written moved and reworded copies 71% → 91% found (held-out), synthetic moved + every 3rd/4th word 16–18% → 28–32%, 0 false matches on every negative set. See `README.md`.
 4. Merge and keep `eval/pilot-fixtures` green: Codex's `47cb7ea` (Humanizer 0 of 30 safe edits flagged) after a review; update the status table above.
 5. Hosting, once the founder has the Oracle account and a host name: install with `deploy/linux/`, HTTPS, re-run `scripts/load_test.py` there.
-6. Grammar checker (done on branch `claude/frosty-leakey-49f34c`, waiting for the founder's review): install it on the server with `deploy/linux/` and time it there; decide with a fresh set whether to turn `UPPERCASE_SENTENCE_START` and `COMMA_PARENTHESIS_WHITESPACE` back on (`docs/GRAMMAR.md`, Known gaps).
+6. Grammar checker (merged into `main`, PR #5): install it on the server with `deploy/linux/` and time it there; decide with a fresh set whether to turn `UPPERCASE_SENTENCE_START` and `COMMA_PARENTHESIS_WHITESPACE` back on (`docs/GRAMMAR.md`, Known gaps).
 7. Words students see: detector page and result card to match the final results; privacy notice and consent form once the founder decides (`docs/PILOT-PRIVACY.md`, Part C of `docs/STUDENT-WRITING-CONSENT.md`).
 
 **Codex**
