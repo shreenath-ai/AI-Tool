@@ -1,6 +1,6 @@
 'use strict';
 const $ = id => document.getElementById(id);
-const state = {me:null, docs:[], version:null, detail:null, jobs:[], result:null, revision:null, revisionJob:null, passages:[], tab:'analyse'};
+const state = {me:null, docs:[], version:null, detail:null, jobs:[], result:null, revision:null, revisionJob:null, passages:[], grammar:null, tab:'analyse'};
 function el(tag, text, cls) { const n=document.createElement(tag); if(text!==undefined)n.textContent=text; if(cls)n.className=cls; return n; }
 function clear(id){$(id).replaceChildren();}
 function notify(message){$('toast').textContent=message;$('toast').hidden=false;clearTimeout(notify.timer);notify.timer=setTimeout(()=>$('toast').hidden=true,7500);}
@@ -22,24 +22,24 @@ async function api(path, options={}){
  return body;
 }
 function wrap(fn){return async event=>{try{await fn(event);}catch(error){notify(error.message);}};}
-function setTab(tab){state.tab=tab;for(const name of ['analyse','rewrite','activity'])$(name+'-tab').hidden=name!==tab;document.querySelectorAll('[data-tab]').forEach(n=>n.classList.toggle('active',n.dataset.tab===tab));const titles={analyse:['Analyse writing','Review your draft','Check the extracted text, then choose which analyses to run.'],rewrite:['Humanizer','Revise a passage','Compare the suggestion with your draft before saving a new version.'],activity:['Activity & exports','Activity and exports','Review processing states, model versions, and downloadable evidence.']};$('page-crumb').textContent=titles[tab][0];$('page-title').textContent=titles[tab][1];$('page-description').textContent=titles[tab][2];}
+function setTab(tab){state.tab=tab;for(const name of ['analyse','grammar','rewrite','activity'])$(name+'-tab').hidden=name!==tab;document.querySelectorAll('[data-tab]').forEach(n=>n.classList.toggle('active',n.dataset.tab===tab));const titles={analyse:['Analyse writing','Review your draft','Check the extracted text, then choose which analyses to run.'],grammar:['Grammar','Check grammar and spelling','Accept the suggestions you agree with, then save them as a new version.'],rewrite:['Humanizer','Revise a passage','Compare the suggestion with your draft before saving a new version.'],activity:['Activity & exports','Activity and exports','Review processing states, model versions, and downloadable evidence.']};$('page-crumb').textContent=titles[tab][0];$('page-title').textContent=titles[tab][1];$('page-description').textContent=titles[tab][2];}
 async function boot(){
  state.me=await api('/api/me');$('auth').hidden=state.me.authenticated;$('workspace').hidden=!state.me.authenticated;
  if(!state.me.authenticated){$('auth-title').textContent=state.me.setup_required?'Make this lab yours.':'Welcome back.';$('auth-description').textContent=state.me.setup_required?'Create the owner account on this computer.':'Sign in to pick up where you left off.';$('login-button').textContent=state.me.setup_required?'Create private workspace':'Open workspace';$('register-toggle').hidden=state.me.setup_required;let expired=false;try{expired=sessionStorage.getItem('wl-expired')==='1';sessionStorage.removeItem('wl-expired');}catch{}if(expired)$('auth-error').textContent='Your session expired, so the page was cleared. Sign in again to continue.';return;}
  $('account-label').textContent=state.me.name;$('avatar').textContent=state.me.name[0].toUpperCase();$('create-invite').hidden=!state.me.admin;
- renderModels(); updateChecks(); await refreshDocuments();await refreshJobs();
+ renderModels(); grammarLanguages(); updateChecks(); await refreshDocuments();renderGrammar();await refreshJobs();
 }
-function renderModels(){clear('model-details');const d=state.me.detector;const r=state.me.rewriter;let p=el('p');p.append(el('strong','AI detector: '),el('span',d?`${d.id} · ${d.version} · local research only. No categorical flags. ${d.limitations.join(' ')}`:'Not trained yet. No invented scores are shown.'));$('model-details').append(p);p=el('p');p.append(el('strong','Rewriting model: '),el('span',r?`${r.repository} · ${r.file}. Download status is not a quality guarantee.`:'Not configured. Start local inference after setup.'));$('model-details').append(p);$('model-details').append(el('p',state.me.web_search_configured?'Web discovery: configured; outgoing excerpts require approval.':'Web discovery: no search key configured. Uploaded references and public source URLs remain available.'));$('model-details').append(el('p','Similarity checks exact and close matches. Recognised cited quotations and reference lists are reported separately. DOCX table cells are excluded from prose tools.'));
+function renderModels(){clear('model-details');const d=state.me.detector;const r=state.me.rewriter;let p=el('p');p.append(el('strong','AI detector: '),el('span',d?`${d.id} · ${d.version} · local research only. No categorical flags. ${d.limitations.join(' ')}`:'Not trained yet. No invented scores are shown.'));$('model-details').append(p);p=el('p');p.append(el('strong','Rewriting model: '),el('span',r?`${r.repository} · ${r.file}. Download status is not a quality guarantee.`:'Not configured. Start local inference after setup.'));$('model-details').append(p);$('model-details').append(el('p',state.me.web_search_configured?'Web discovery: configured; outgoing excerpts require approval.':'Web discovery: no search key configured. Uploaded references and public source URLs remain available.'));const g=state.me.grammar;if(g){p=el('p');p.append(el('strong','Grammar: '),el('span','LanguageTool on our own server ('+g.version+'). Switched off because they suit academic writing badly: '+[...Object.entries(g.disabled_rules),...Object.entries(g.disabled_categories)].map(([k,v])=>k+' ('+v+')').join('; ')+'.'));$('model-details').append(p);}$('model-details').append(el('p','Similarity checks exact and close matches. Recognised cited quotations and reference lists are reported separately. DOCX table cells are excluded from prose tools.'));
 }
 async function refreshDocuments(){
  state.docs=await api('/api/documents');clear('document-list');$('document-count').textContent=state.docs.length;
  for(const doc of state.docs){const b=el('button',undefined,'document-button');b.classList.toggle('selected',doc.versions.some(v=>v.id===state.version));b.append(el('strong',doc.title),el('small',`${doc.versions.length} version${doc.versions.length===1?'':'s'} · ${new Date(doc.created*1000).toLocaleDateString()}`));b.onclick=wrap(()=>selectVersion(doc.versions[0].id));$('document-list').append(b);}
  const selectedRefs=Array.from($('reference-select').selectedOptions).map(n=>n.value);clear('reference-select');
- const previousRewrite=$('rewrite-document').value;clear('rewrite-document');$('rewrite-document').append(new Option('Choose a confirmed version',''));
+ const previousRewrite=$('rewrite-document').value;clear('rewrite-document');$('rewrite-document').append(new Option('Choose a confirmed version',''));const previousGrammar=$('grammar-document').value;clear('grammar-document');$('grammar-document').append(new Option('Choose a confirmed version',''));
  for(const doc of state.docs)for(const [i,v] of doc.versions.entries()){
-  if(v.reviewed){if(v.id!==state.version){const option=new Option(`${doc.title} · v${doc.versions.length-i}`,v.id);option.selected=selectedRefs.includes(v.id);$('reference-select').append(option);}$('rewrite-document').append(new Option(`${doc.title} · v${doc.versions.length-i}`,v.id));}
+  if(v.reviewed){if(v.id!==state.version){const option=new Option(`${doc.title} · v${doc.versions.length-i}`,v.id);option.selected=selectedRefs.includes(v.id);$('reference-select').append(option);}$('rewrite-document').append(new Option(`${doc.title} · v${doc.versions.length-i}`,v.id));$('grammar-document').append(new Option(`${doc.title} · v${doc.versions.length-i}`,v.id));}
  }
- if(Array.from($('rewrite-document').options).some(o=>o.value===previousRewrite))$('rewrite-document').value=previousRewrite;
+ if(Array.from($('rewrite-document').options).some(o=>o.value===previousRewrite))$('rewrite-document').value=previousRewrite;if(Array.from($('grammar-document').options).some(o=>o.value===previousGrammar))$('grammar-document').value=previousGrammar;else if(previousGrammar){state.grammar=null;renderGrammar();}updateGrammarButton();
  if(!state.version && state.docs.length)await selectVersion(state.docs[0].versions[0].id);
 }
 let previewRequest = 0;
@@ -121,10 +121,10 @@ function renderDocument(){
 async function refreshJobs(){
  const previous=state.jobs;const next=await api('/api/jobs');if(state.jobsLoaded&&JSON.stringify(next)===JSON.stringify(previous))return;state.jobsLoaded=true;state.jobs=next;clear('job-list');
  if(!state.jobs.length)$('job-list').append(el('p','Your processing history will appear here.','muted'));
- for(const job of state.jobs){const row=el('div',undefined,'job-row');const main=el('div');main.append(el('strong',({extract:'Document extraction',analyse:'Writing analysis',rewrite:'Revision candidate'})[job.kind]),el('small',new Date(job.created*1000).toLocaleString()));const status=el('div');status.append(el('span',job.state,'status '+job.state),el('small',job.error||job.stage));const actions=el('div',undefined,'job-actions');if(['succeeded','partial'].includes(job.state)&&job.kind!=='extract'){const view=el('button','View result','text-button');view.onclick=wrap(()=>showJob(job.id));actions.append(view);const exportLink=el('a','Export JSON','text-button');exportLink.href='/api/jobs/'+job.id+'/export';actions.append(exportLink);}if(['running','queued'].includes(job.state)){const cancel=el('button','Cancel','text-button');cancel.onclick=wrap(async()=>{await api('/api/jobs/'+job.id+'/cancel',{method:'POST'});await refreshJobs();});actions.append(cancel);}row.append(main,status,actions);$('job-list').append(row);}
- for(const job of state.jobs){const old=previous.find(j=>j.id===job.id);if(old&&['queued','running'].includes(old.state)&&!['queued','running'].includes(job.state)){if(job.kind==='extract'&&job.version===state.version){await selectVersion(job.version);}if(['succeeded','partial'].includes(job.state)&&job.kind!=='extract'){const tab=job.kind==='analyse'?'analyse':'rewrite';if(state.tab===tab&&!(tab==='rewrite'&&state.revision))await showJob(job.id);else notify((job.kind==='analyse'?'Analysis':'Revision candidate')+' finished. Open it from Activity & exports.');}else if(job.state==='failed')notify(job.error||'Processing failed.');}}
+ for(const job of state.jobs){const row=el('div',undefined,'job-row');const main=el('div');main.append(el('strong',({extract:'Document extraction',analyse:'Writing analysis',grammar:'Grammar check',rewrite:'Revision candidate'})[job.kind]),el('small',new Date(job.created*1000).toLocaleString()));const status=el('div');status.append(el('span',job.state,'status '+job.state),el('small',job.error||job.stage));const actions=el('div',undefined,'job-actions');if(['succeeded','partial'].includes(job.state)&&job.kind!=='extract'){const view=el('button','View result','text-button');view.onclick=wrap(()=>showJob(job.id));actions.append(view);const exportLink=el('a','Export JSON','text-button');exportLink.href='/api/jobs/'+job.id+'/export';actions.append(exportLink);}if(['running','queued'].includes(job.state)){const cancel=el('button','Cancel','text-button');cancel.onclick=wrap(async()=>{await api('/api/jobs/'+job.id+'/cancel',{method:'POST'});await refreshJobs();});actions.append(cancel);}row.append(main,status,actions);$('job-list').append(row);}
+ for(const job of state.jobs){const old=previous.find(j=>j.id===job.id);if(old&&['queued','running'].includes(old.state)&&!['queued','running'].includes(job.state)){if(job.kind==='extract'&&job.version===state.version){await selectVersion(job.version);}if(['succeeded','partial'].includes(job.state)&&job.kind!=='extract'){const tab=job.kind==='rewrite'?'rewrite':job.kind;if(state.tab===tab&&!(tab==='rewrite'&&state.revision)&&!(tab==='grammar'&&grammarChosen()))await showJob(job.id);else notify(({analyse:'Analysis',grammar:'Grammar check',rewrite:'Revision candidate'})[job.kind]+' finished. Open it from Activity & exports.');}else if(job.state==='failed')notify(job.error||'Processing failed.');}}
 }
-async function showJob(id){const job=await api('/api/jobs/'+id);if(job.kind==='analyse'){if(!await selectVersion(job.version))return;state.result=job.result;renderAnalysis(job.result);renderDocument();setTab('analyse');}else if(job.kind==='rewrite'){$('rewrite-document').value=job.version;
+async function showJob(id){const job=await api('/api/jobs/'+id);if(job.kind==='grammar'){await openGrammar({...job,id});setTab('grammar');return;}if(job.kind==='analyse'){if(!await selectVersion(job.version))return;state.result=job.result;renderAnalysis(job.result);renderDocument();setTab('analyse');}else if(job.kind==='rewrite'){$('rewrite-document').value=job.version;
  if(!await loadPassages())return;
  state.revision=job.result;state.revisionJob=id;
  const cfg=job.config||{};
@@ -223,6 +223,70 @@ function updateSave(){
   $('save-help').textContent=reason;
   $('accept-revision').disabled=!!reason;
 }
+// Grammar: suggestions from the local LanguageTool. A fix is applied only when the student accepts it and saves.
+const GRAMMAR_KINDS={spelling:'Spelling',grammar:'Grammar',punctuation:'Punctuation',word_choice:'Word choice',style:'Style',capital_letters:'Capital letters'};
+function grammarLanguages(){clear('grammar-language');for(const [code,label] of Object.entries(state.me.grammar?.variants||{'en-GB':'British English'}))$('grammar-language').append(new Option(label,code));}
+function grammarChosen(){return state.grammar?Object.keys(state.grammar.choices).length:0;}
+function updateGrammarButton(){const id=$('grammar-document').value;$('run-grammar').disabled=!id||grammarSending;if(!state.grammar)$('grammar-help').textContent=id?'Ready to check. Long documents take up to a minute.':'Choose a confirmed document version.';}
+let grammarSending=false;let grammarRequest=0;
+async function openGrammar(job){
+ const request=++grammarRequest;
+ const detail=await api('/api/versions/'+job.version);if(request!==grammarRequest)return;
+ if(!Array.from($('grammar-document').options).some(o=>o.value===job.version)){notify('This document version is no longer available.');return;}
+ $('grammar-document').value=job.version;if(job.config?.language)$('grammar-language').value=job.config.language;
+ const chars=Array.from(detail.extraction.text);
+ const stale=job.result.accepted_version?'saved':null;
+ state.grammar={job:job.id,result:job.result,chars,blocks:detail.extraction.blocks,choices:{},ignored:new Set(),saved:stale};
+ renderGrammar();
+}
+function grammarOverlaps(issue){const g=state.grammar;return g.result.issues.some(o=>o.id!==issue.id&&g.choices[o.id]!==undefined&&o.start<issue.end&&issue.start<o.end);}
+function renderGrammar(){
+ clear('grammar-text');clear('grammar-issues');const g=state.grammar;$('grammar-save').hidden=!g;
+ if(!g){$('grammar-count').textContent='0';$('grammar-text').textContent='Run a check to see possible problems marked in your text.';updateGrammarButton();return;}
+ const issues=g.result.issues;const open=issues.filter(i=>!g.ignored.has(i.id));
+ $('grammar-count').textContent=String(open.length);
+ $('grammar-help').textContent=`${issues.length} possible ${issues.length===1?'problem':'problems'} in ${g.result.checked_words} words · ${g.result.variant_label}`+(g.result.reference_list_skipped?' · reference list not checked':'')+'.';
+ for(const block of g.blocks){
+  const p=el('p',undefined,'document-block');let pos=block.start;
+  for(const issue of issues.filter(i=>i.start>=block.start&&i.end<=block.end&&!g.ignored.has(i.id)).sort((a,b)=>a.start-b.start)){
+   if(issue.start<pos)continue;
+   p.append(document.createTextNode(g.chars.slice(pos,issue.start).join('')));
+   const words=g.chars.slice(issue.start,issue.end).join('');const choice=g.choices[issue.id];
+   if(choice!==undefined){const span=el('span',undefined,'grammar-fixed');span.append(el('del',words),el('ins',choice));p.append(span);}
+   else{const mark=el('button',words,'grammar-mark grammar-'+issue.kind);mark.type='button';mark.title=GRAMMAR_KINDS[issue.kind]||'Possible problem';mark.setAttribute('aria-label',(GRAMMAR_KINDS[issue.kind]||'Possible problem')+': '+words);mark.onclick=()=>{const card=$('grammar-card-'+issue.id);card?.scrollIntoView({block:'nearest'});card?.focus();};p.append(mark);}
+   pos=issue.end;
+  }
+  p.append(document.createTextNode(g.chars.slice(pos,block.end).join('')));$('grammar-text').append(p);
+ }
+ if(!issues.length)$('grammar-issues').append(el('p','No problems found. The checker can miss errors, so read your text once more yourself.','muted'));
+ for(const issue of issues){
+  if(g.ignored.has(issue.id))continue;
+  const card=el('div',undefined,'grammar-card');card.id='grammar-card-'+issue.id;card.tabIndex=-1;
+  card.append(el('span',GRAMMAR_KINDS[issue.kind]||'Possible problem','tag grammar-tag-'+issue.kind));
+  const before=g.chars.slice(Math.max(0,issue.start-40),issue.start).join('').replace(/^\S*\s/,'');const after=g.chars.slice(issue.end,issue.end+40).join('').replace(/\s\S*$/,'');
+  const context=el('p',undefined,'grammar-context');context.append(document.createTextNode('…'+before),el('mark',g.chars.slice(issue.start,issue.end).join('')),document.createTextNode(after+'…'));
+  card.append(el('p',issue.message),context);
+  if(issue.kind==='spelling')card.append(el('p','Not in the dictionary. Names and technical terms are often marked: ignore it if the word is right.','small muted'));
+  const actions=el('div',undefined,'grammar-actions');const choice=g.choices[issue.id];const blocked=!!g.saved||(choice===undefined&&grammarOverlaps(issue));
+  if(choice!==undefined){actions.append(el('span','Accepted: “'+choice+'”','small'));const undo=el('button','Undo','text-button');undo.disabled=!!g.saved;undo.onclick=()=>{delete g.choices[issue.id];renderGrammar();};actions.append(undo);}
+  else{
+   for(const value of issue.replacements){const b=el('button',value===''?'Delete it':'Use “'+value+'”','secondary small-button');b.disabled=blocked;b.onclick=()=>{g.choices[issue.id]=value;renderGrammar();$('grammar-card-'+issue.id)?.focus();};actions.append(b);}
+   if(!issue.replacements.length)actions.append(el('span','No suggestion: edit this yourself in your own copy if needed.','small muted'));
+   const ignore=el('button','Ignore','text-button');ignore.disabled=!!g.saved;ignore.onclick=()=>{g.ignored.add(issue.id);renderGrammar();};actions.append(ignore);if(issue.kind==='spelling'){const same=g.result.issues.filter(o=>o.kind==='spelling'&&o.original.toLowerCase()===issue.original.toLowerCase()&&g.choices[o.id]===undefined);if(same.length>1){const all=el('button',`Ignore all ${same.length}`,'text-button');all.disabled=!!g.saved;all.title='Ignore this word everywhere in this check';all.onclick=()=>{for(const o of same)g.ignored.add(o.id);renderGrammar();};actions.append(all);}}
+   if(blocked&&!g.saved)actions.append(el('span','Overlaps a fix you accepted.','small muted'));
+  }
+  card.append(actions);$('grammar-issues').append(card);
+ }
+ updateGrammarSave();
+}
+function updateGrammarSave(){const g=state.grammar;if(!g)return;const count=grammarChosen();
+ $('grammar-chosen').textContent=count?`${count} accepted ${count===1?'fix':'fixes'} will be saved as a new version. Your current version stays as it is.`:'No fixes accepted yet.';
+ const reason=g.saved?'Fixes from this check are already saved. Check the new version to continue.':!count?'Accept at least one suggestion to save.':!$('grammar-reviewed').checked?'Tick the box to confirm you checked each fix.':'';
+ $('grammar-save-help').textContent=reason;$('save-grammar').disabled=!!reason;}
+$('grammar-reviewed').onchange=updateGrammarSave;
+$('grammar-document').onchange=()=>{grammarRequest++;if(grammarChosen()&&!confirm('Discard the fixes you accepted from this check?')){$('grammar-document').value=state.grammar.result.version_id;return;}state.grammar=null;$('grammar-reviewed').checked=false;renderGrammar();};
+$('run-grammar').onclick=wrap(async()=>{const id=$('grammar-document').value;if(!id)throw new Error('Choose a confirmed document version.');if(grammarChosen()&&!confirm('Start a new check and discard the fixes you accepted?'))return;grammarSending=true;updateGrammarButton();try{await api('/api/grammar',{method:'POST',body:{version_id:id,language:$('grammar-language').value}});state.grammar=null;renderGrammar();$('grammar-help').textContent='Grammar check queued. Results appear here when it finishes.';await refreshJobs();}finally{grammarSending=false;updateGrammarButton();}});
+$('save-grammar').onclick=wrap(async()=>{const g=state.grammar;if(!g)return;$('save-grammar').disabled=true;try{const r=await api('/api/grammar/'+g.job+'/accept',{method:'POST',body:{reviewed:$('grammar-reviewed').checked,fixes:g.choices}});g.saved=r.version_id;state.grammar=null;$('grammar-reviewed').checked=false;renderGrammar();await refreshDocuments();await selectVersion(r.version_id);setTab('analyse');notify('Saved as a new version. Confirm its text before running checks.');}finally{updateGrammarSave();}});
 $('reviewed-revision').onchange=updateSave;
 $('acknowledge-changes').onchange=updateSave;
 document.querySelectorAll('[data-tab]').forEach(n=>n.onclick=()=>setTab(n.dataset.tab));

@@ -16,6 +16,7 @@ An invite-only beta on a real website by **1 January 2027**, for international s
 - **Humanizer warnings** (14 December): improve the checks on a NEW development set, then measure once on the sealed fresh set (`runtime/overnight/humanizer-fresh-dec14-sealed.zip`, never used for tuning). Until then, ship with a stronger on-screen warning and the required "I checked the meaning" tick. Baseline on the fresh set: 14 of 21 harmful edits caught, 6 of 21 safe edits wrongly warned.
 - **Student writing consent** (14 December): run by the founder, who lives in Germany (so GDPR applies to the operator directly), with a new project email (still to create). Students are mainly Indian and other international students studying abroad (UK/EU, USA/Canada/Australia), some in India, so a GDPR check of the form and privacy notice is needed before collecting. 18 or older only. Do not ask first language or English level. Delete all collected texts on 28 February 2027 (the final report date); students can withdraw until then. Beta accounts: kept until the beta ends, then deleted (end date still to set).
 - **Detector: student English for false alarms** (14 December): PERSUADE 2.0 essays (CC BY 4.0; 1,330 by English learners, 1,330 not) are sealed in the test set now, and writing from our own students will be collected with explicit, separate consent (at least 300 documents). Evaluation only, never training. See `docs/DETECTOR-PLAN.md`.
+- **Grammar checker ships before the beta** (18 December): added after an outside review rated it P1. LanguageTool (open source, LGPL-2.1) runs on our own server only; student text is never sent to the public LanguageTool service or any paid API. Fixes are applied only after the student accepts them and saves. See `docs/GRAMMAR.md`.
 
 ## Rules
 
@@ -39,6 +40,7 @@ An invite-only beta on a real website by **1 January 2027**, for international s
 | Hosting | Loopback only | HTTPS server, secure cookies, allowed hosts | Kit done and tested in a local Ubuntu 24.04 system (`deploy/linux/`); needs the server and a host name |
 | Safety | Parser and URL fetcher not isolated, no parser memory limit | Fix before outside uploads | Done (PR #3); low-privilege service account still needed on the host |
 | Privacy | No privacy notice | Write it; review provider terms | Draft done (PR #2, #4); founder decisions in `docs/PILOT-PRIVACY.md` |
+| Grammar | No grammar check (founder decision, 18 December) | Local checker, review before save | Done on branch `claude/frosty-leakey-49f34c`, not merged: LanguageTool 6.6 on 127.0.0.1:8082, Grammar tab, 23 of 30 new student-style errors caught, 0 of 20 correct sentences marked, about 10 marks per 1,000 words on published text (`docs/GRAMMAR.md`). Needs the server install and a timing run there |
 | Recovery and capacity | Untested | Test off-host recovery and load | Off-server copy and restore drill pass locally. Load test (`scripts/load_test.py`, `docs/CAPACITY.md`): 1–20 students at once on 2 CPUs, 0 failures; jobs run one at a time, so 20 at once wait about 8 min (one revision ≈ 12 s on quiet CPUs). Done: account limit set by `WRITINGLAB_MAX_ACCOUNTS` (default 3: founder must raise it), extractions and analyses run before revisions, one revision at a time per student, optional daily limit (`WRITINGLAB_DAILY_REVISIONS`, off), waiting jobs show "N jobs ahead of yours (about M minutes)". Still to do: re-run on the real server |
 
 ## Dates
@@ -60,7 +62,8 @@ Detector status on 14 December: 3,184 human texts, 2,660 PERSUADE essays and 217
 3. Similarity: moved clauses that are also reworded. Done on 14 December (branch `claude/similarity-moved-reworded`, not merged): hand-written moved and reworded copies 71% → 91% found (held-out), synthetic moved + every 3rd/4th word 16–18% → 28–32%, 0 false matches on every negative set. See `README.md`.
 4. Merge and keep `eval/pilot-fixtures` green: Codex's `47cb7ea` (Humanizer 0 of 30 safe edits flagged) after a review; update the status table above.
 5. Hosting, once the founder has the Oracle account and a host name: install with `deploy/linux/`, HTTPS, re-run `scripts/load_test.py` there.
-6. Words students see: detector page and result card to match the final results; privacy notice and consent form once the founder decides (`docs/PILOT-PRIVACY.md`, Part C of `docs/STUDENT-WRITING-CONSENT.md`).
+6. Grammar checker (done on branch `claude/frosty-leakey-49f34c`, waiting for the founder's review): install it on the server with `deploy/linux/` and time it there; decide with a fresh set whether to turn `UPPERCASE_SENTENCE_START` and `COMMA_PARENTHESIS_WHITESPACE` back on (`docs/GRAMMAR.md`, Known gaps).
+7. Words students see: detector page and result card to match the final results; privacy notice and consent form once the founder decides (`docs/PILOT-PRIVACY.md`, Part C of `docs/STUDENT-WRITING-CONSENT.md`).
 
 **Codex**
 

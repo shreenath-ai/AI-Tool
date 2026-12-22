@@ -26,6 +26,14 @@ def run(job_id):
             from .rewriter import rewrite
             ex = db.extraction(job["version"])
             result = rewrite(ex["text"][cfg["start"]:cfg["end"]], cfg["protected"])
+        elif job["kind"] == "grammar":
+            from .grammar import check
+            from .similarity import find_reference_list
+            ex = db.extraction(job["version"])
+            # Only the extracted plain text goes to the local LanguageTool process on 127.0.0.1.
+            references = find_reference_list(ex["text"])
+            result = check(ex, cfg["language"], reference_list_start=references["start"] if references else None)
+            result |= {"document_sha256": ex["text_sha256"], "version_id": job["version"], "created": time.time()}
         else:
             ex = db.extraction(job["version"])
             result = {"document_sha256": ex["text_sha256"], "version_id": job["version"], "errors": [], "created": time.time()}

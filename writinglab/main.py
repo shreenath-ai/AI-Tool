@@ -14,6 +14,7 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 from pydantic import BaseModel, Field
 from . import __version__
 from . import db
+from . import grammar
 from .config import ROOT, DATA, MODELS, MAX_BYTES, MAX_ACCOUNTS, SECURE_COOKIE, ALLOWED_HOSTS, check_deployment
 from .text import sha, tokens
 from .sources import query_candidates
@@ -23,6 +24,7 @@ passwords = PasswordHasher()
 @asynccontextmanager
 async def lifespan(app):
     check_deployment()
+    grammar.check_url()
     db.init()
     yield
 
@@ -121,6 +123,8 @@ def me(request: Request):
     return {"authenticated": True, "name": account["name"], "csrf": account["csrf"], "admin": bool(account["admin"]),
             "detector": db.read_json(detector) if detector.exists() else None,
             "rewriter": db.read_json(MODELS / "rewriter.json") if (MODELS / "rewriter.json").exists() else None,
+            "grammar": {"checker": "LanguageTool (local)", "variants": grammar.VARIANTS, "version": grammar.GRAMMAR_VERSION,
+                        "disabled_rules": grammar.DISABLED_RULES | grammar.DISABLED_RULE_FAMILIES, "disabled_categories": grammar.DISABLED_CATEGORIES},
             "web_search_configured": bool(__import__("os").environ.get("TAVILY_API_KEY"))}
 
 @app.post("/api/setup")
@@ -364,6 +368,61 @@ def accept(job_id: str, body: Acceptance, request: Request):
         con.execute("UPDATE jobs SET result=? WHERE id=?", (json.dumps(result), job_id))
         db.audit(con, account["id"], "accept_revision", version)
     return {"version_id": version}
+
+class GrammarCheck(BaseModel):
+    version_id: str
+    language: str = "en-GB"
+
+@app.post("/api/grammar", status_code=202)
+def grammar_check(body: GrammarCheck, request: Request):
+    account = user(request, True)
+    if body.language not in grammar.VARIANTS:
+        raise HTTPException(422, "GRAMMAR_LANGUAGE: Choose British, American, Canadian or Australian English.")
+    with db.connection() as con:
+        con.execute("BEGIN IMMEDIATE")
+        owned_version(con, account["id"], body.version_id, True)
+        job = db.new_job(con, account["id"], body.version_id, "grammar", {"language": body.language}, request.headers.get('idempotency-key'))
+    return {"job_id": job}
+
+class GrammarAcceptance(BaseModel):
+    reviewed: bool
+    fixes: dict[str, str] = Field(max_length=grammar.MAX_ISSUES)
+
+@app.post("/api/grammar/{job_id}/accept", status_code=201)
+def grammar_accept(job_id: str, body: GrammarAcceptance, request: Request):
+    """Save only the fixes the student chose, as a new version. The checked version is never changed."""
+    account = user(request, True)
+    if not body.reviewed:
+        raise HTTPException(422, "Check each chosen fix in context before saving.")
+    if not body.fixes:
+        raise HTTPException(422, "GRAMMAR_NO_FIXES: Accept at least one suggestion, or keep your text as it is.")
+    from .extract import extract
+    with db.connection() as con:
+        con.execute("BEGIN IMMEDIATE")
+        row = con.execute("SELECT * FROM jobs WHERE id=? AND owner=? AND kind='grammar' AND state='succeeded'", (job_id, account["id"])).fetchone()
+        if not row:
+            raise HTTPException(404, "Completed grammar check not found.")
+        result = json.loads(row["result"])
+        if result.get("accepted_version"):
+            if result.get("accepted_fixes") != body.fixes:
+                raise HTTPException(409, "GRAMMAR_ALREADY_SAVED: Fixes from this check were already saved. Run a new check on the new version.")
+            return {"version_id": result["accepted_version"]}
+        parent = owned_version(con, account["id"], row["version"], True)
+        original = db.extraction(row["version"])
+        if original["text_sha256"] != result["document_sha256"]:
+            raise HTTPException(409, "GRAMMAR_FIX_STALE: The text changed since the check. Run the check again.")
+        text = grammar.apply(original["text"], result["issues"], body.fixes)
+        ex = extract(text.encode(), "grammar.txt")
+        version = db.identifier()
+        folder = db.version_path(version)
+        folder.mkdir(parents=True)
+        (folder / "source").write_text(text, encoding="utf-8")
+        db.write_json(folder / "extraction.json", ex)
+        con.execute("INSERT INTO versions VALUES(?,?,?,?,?,?,0)", (version, parent["document"], row["version"], "grammar.txt", sha(text), time.time()))
+        result["accepted_version"], result["accepted_fixes"] = version, body.fixes
+        con.execute("UPDATE jobs SET result=? WHERE id=?", (json.dumps(result), job_id))
+        db.audit(con, account["id"], "accept_grammar", version)
+    return {"version_id": version, "fixes": len(body.fixes)}
 
 def queue_place(con, job):
     """Tell a waiting student how many jobs run before theirs and roughly how long that takes.

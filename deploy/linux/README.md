@@ -4,7 +4,7 @@ This kit installs Writing Lab on one Ubuntu server (24.04 or newer, Arm or Intel
 
 What it sets up:
 
-- The app, the job worker and the local rewriting model, each as a system service under its own account `writinglab`, with no admin rights, a read-only system and a memory limit.
+- The app, the job worker, the local rewriting model and the grammar checker (LanguageTool, local only), each as a system service under its own account `writinglab`, with no admin rights, a read-only system and a memory limit.
 - Caddy in front, which gets and renews a free Let's Encrypt certificate and adds HSTS. Caddy writes no access log.
 - Settings in `/etc/writinglab/writinglab.env`: your host name only, secure cookies on, web search off.
 - Data in `/var/lib/writinglab`, readable only by the service account.
@@ -92,7 +92,7 @@ In a fresh Ubuntu 24.04 system (x86-64, limited to 2 CPUs), with a local certifi
 - Install, HTTPS, Secure and HttpOnly session cookie, upload and extraction inside the restricted services, and every line of `check.sh`.
 - Owner setup refused for outside visitors, even with a forged `X-Forwarded-For: 127.0.0.1`.
 - Humanizer revision of a 156-word passage: 11–13 seconds each. Jobs run one at a time, so an upload's extraction can wait behind a revision.
-- Peak memory: model 850 MB, worker 210 MB, web 105 MB, well inside 12 GB.
+- Peak memory: model 850 MB, worker 210 MB, web 105 MB, well inside 12 GB. The grammar checker was added later and measured on Windows only: about 400–650 MB (limit 1.5 GB), see `docs/GRAMMAR.md`.
 - Recovery drill: snapshot, off-machine copy, wipe, restore. Kept documents came back; a document deleted after the snapshot stayed deleted.
 
 Not tested yet: the Oracle Arm server itself, Let's Encrypt with a real host name, and many students at once.
@@ -100,7 +100,7 @@ Not tested yet: the Oracle Arm server itself, Let's Encrypt with a real host nam
 ## Useful commands
 
 ```bash
-sudo systemctl status writinglab-web writinglab-worker writinglab-model caddy
+sudo systemctl status writinglab-web writinglab-worker writinglab-model writinglab-grammar caddy
 sudo journalctl -u writinglab-worker --since "1 hour ago"
 sudo systemctl restart writinglab-web writinglab-worker
 ```

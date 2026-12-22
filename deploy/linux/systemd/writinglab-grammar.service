@@ -1,0 +1,41 @@
+# Installed by deploy/linux/install.sh. Runs as the unprivileged writinglab account.
+# LanguageTool (LGPL-2.1) answers on 127.0.0.1:8082 only (no --public) and cannot open outside connections.
+[Unit]
+Description=Writing Lab grammar checker (LanguageTool, local only)
+After=network.target
+
+[Service]
+User=writinglab
+Group=writinglab
+Environment=PYTHONDONTWRITEBYTECODE=1
+WorkingDirectory=/opt/writinglab
+ExecStart=/usr/bin/java -Xms256m -Xmx1g -XX:+UseSerialGC -XX:+ExitOnOutOfMemoryError -Djava.io.tmpdir=/tmp -cp /opt/writinglab/models/languagetool/server/LanguageTool-6.6/languagetool-server.jar org.languagetool.server.HTTPServer --config /opt/writinglab/deploy/linux/languagetool.properties --port 8082
+MemoryMax=1536M
+# Student text must never leave the server: only loopback traffic is allowed.
+IPAddressDeny=any
+IPAddressAllow=localhost
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+CapabilityBoundingSet=
+AmbientCapabilities=
+UMask=0077
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target
