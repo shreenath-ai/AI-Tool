@@ -41,7 +41,19 @@ DISABLED_RULES = {
     "EN_UNPAIRED_BRACKETS": "breaks on citations, numbered lists and text split across lines",
     "UPPERCASE_SENTENCE_START": "misreads lines that start with a symbol, a variable or a gene name",
     "COMMA_PARENTHESIS_WHITESPACE": "flags spacing inside citations, units and formulas such as (p < 0.05)",
+    "HYPHEN_TO_EN": "asks for an en dash in number ranges such as 5-6; a typesetting choice, not an error",
+    "OXFORD_SPELLING_Z_NOT_S": "asks for '-ize' in British English, but '-ise' (organise, analysed) is standard British spelling",
 }
+# Whole families of rules, matched by the start of their ID and removed after the check.
+DISABLED_RULE_FAMILIES = {
+    "EN_GB_SIMPLE_REPLACE": "swaps American for British words ('parking lot' to 'car park', even 'quantum eraser' to 'rubber'); wrong for technical terms",
+    "EN_US_SIMPLE_REPLACE": "the same word swaps in the other direction",
+    "EN_NZ_SIMPLE_REPLACE": "the same word swaps for New Zealand English",
+}
+# Spelling marks are hidden for words that are almost never a student's typo: abbreviations, words with digits or
+# capitals inside (gene, chemical and product names), capitalised names in mid-sentence, and terms the student uses
+# at least this many times. On published academic text most spelling marks were such technical terms.
+TERM_REPEATS = 3
 # Off by default in LanguageTool 6.6, and kept off: they do not suit essays.
 DISABLED_CATEGORIES = {
     "PLAIN_ENGLISH": "replaces accepted academic words (for example 'utilise', 'facilitate') with everyday ones",
@@ -118,6 +130,32 @@ def chunks(extraction):
         yield current
 
 
+SPELLING_RULE = re.compile(r"MORFOLOGIK_RULE|HUNSPELL")
+WORD = re.compile(r"[^\W\d_]+(?:['’][^\W\d_]+)*")
+
+
+def term_counts(text):
+    counts = {}
+    for m in WORD.finditer(text):
+        word = m.group().casefold()
+        counts[word] = counts.get(word, 0) + 1
+    return counts
+
+
+def likely_term(text, start, end, counts):
+    """True when an unknown word looks like a name, abbreviation or technical term rather than a typo."""
+    word = text[start:end]
+    if re.search(r"\d", word) or re.search(r"[a-z].*[A-Z]", word) or sum(c.isupper() for c in word) >= 2:
+        return True  # abbreviations and names such as GPx, mRNA, IL6
+    if word[:1].isupper():
+        before = text[:start].rstrip()
+        if before and before[-1] not in ".!?:\n\"'“‘":
+            return True  # capitalised in mid-sentence or in a citation: a name
+        if re.match(r"\s*(?:et al|and [A-Z]|&|,? \(?\d{4})", text[end:end + 12]):
+            return True  # an author at the start of a sentence: "Zhong et al. (2020)"
+    return counts.get(word.casefold(), 0) >= TERM_REPEATS
+
+
 def kind_of(rule):
     category = (rule.get("category") or {}).get("id", "")
     return KINDS.get(category) or ISSUE_TYPES.get(rule.get("issueType", ""), "grammar")
@@ -133,7 +171,8 @@ def check(extraction, language="en-GB", url=None, reference_list_start=None):
     if language not in VARIANTS:
         raise ValueError("GRAMMAR_LANGUAGE: Choose British, American, Canadian or Australian English.")
     text = extraction["text"]
-    issues, software, checked = [], None, 0
+    issues, software, checked, hidden = [], None, 0, 0
+    counts = term_counts(text)
     for group in chunks(extraction):
         # Join the blocks with blank lines so each stays its own paragraph; remember where each starts.
         pieces, starts, position = [], [], 0
@@ -162,6 +201,11 @@ def check(extraction, language="en-GB", url=None, reference_list_start=None):
             if end <= start or (reference_list_start is not None and start >= reference_list_start):
                 continue
             rule = match.get("rule") or {}
+            if str(rule.get("id", "")).startswith(tuple(DISABLED_RULE_FAMILIES)):
+                continue
+            if SPELLING_RULE.search(str(rule.get("id", ""))) and likely_term(text, start, end, counts):
+                hidden += 1
+                continue
             replacements = []
             for item in match.get("replacements", [])[:MAX_REPLACEMENTS]:
                 value = item.get("value")
@@ -174,8 +218,8 @@ def check(extraction, language="en-GB", url=None, reference_list_start=None):
                 raise ValueError(f"GRAMMAR_LIMIT: More than {MAX_ISSUES} possible problems. Check a shorter document.")
     return {"version": GRAMMAR_VERSION, "language": language, "variant_label": VARIANTS[language],
             "checker": {"name": (software or {}).get("name", "LanguageTool"), "version": (software or {}).get("version")},
-            "checked_words": checked, "issues": issues,
-            "disabled_rules": DISABLED_RULES, "disabled_categories": DISABLED_CATEGORIES,
+            "checked_words": checked, "issues": issues, "hidden_spelling_terms": hidden,
+            "disabled_rules": DISABLED_RULES | DISABLED_RULE_FAMILIES, "disabled_categories": DISABLED_CATEGORIES,
             "reference_list_skipped": reference_list_start is not None}
 
 

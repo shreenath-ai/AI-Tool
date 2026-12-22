@@ -124,7 +124,7 @@ def me(request: Request):
             "detector": db.read_json(detector) if detector.exists() else None,
             "rewriter": db.read_json(MODELS / "rewriter.json") if (MODELS / "rewriter.json").exists() else None,
             "grammar": {"checker": "LanguageTool (local)", "variants": grammar.VARIANTS, "version": grammar.GRAMMAR_VERSION,
-                        "disabled_rules": grammar.DISABLED_RULES, "disabled_categories": grammar.DISABLED_CATEGORIES},
+                        "disabled_rules": grammar.DISABLED_RULES | grammar.DISABLED_RULE_FAMILIES, "disabled_categories": grammar.DISABLED_CATEGORIES},
             "web_search_configured": bool(__import__("os").environ.get("TAVILY_API_KEY"))}
 
 @app.post("/api/setup")

@@ -15,7 +15,10 @@ $grammarManifest = Join-Path $projectRoot 'models\languagetool\manifest.json'
 $grammar = $null
 if (Test-Path -LiteralPath $grammarManifest) {
     $lt = Get-Content -LiteralPath $grammarManifest -Raw | ConvertFrom-Json
-    $grammar = Start-Process -FilePath (Join-Path $projectRoot ('models\' + $lt.java)) -ArgumentList @('-Xms256m','-Xmx1g','-XX:+UseSerialGC','-XX:+ExitOnOutOfMemoryError','-cp',('"' + (Join-Path $projectRoot ('models\' + $lt.server_jar)) + '"'),'org.languagetool.server.HTTPServer','--config',('"' + (Join-Path $projectRoot 'deploy\linux\languagetool.properties') + '"'),'--port','8082') -WorkingDirectory $runtimePath -WindowStyle Hidden -PassThru -RedirectStandardOutput (Join-Path $runtimePath 'grammar-out.log') -RedirectStandardError (Join-Path $runtimePath 'grammar-error.log')
+    # Java on Windows needs a plain temporary folder for its internal socket pipe (the default short C:\USERS~1 path fails).
+    $grammarTemp = Join-Path $runtimePath 'grammar-tmp'
+    New-Item -ItemType Directory -Path $grammarTemp -Force | Out-Null
+    $grammar = Start-Process -FilePath (Join-Path $projectRoot ('models\' + $lt.java)) -ArgumentList @('-Xms256m','-Xmx1g','-XX:+UseSerialGC','-XX:+ExitOnOutOfMemoryError',"-Djava.io.tmpdir=$grammarTemp","-Djdk.net.unixdomain.tmpdir=$grammarTemp",'-cp',('"' + (Join-Path $projectRoot ('models\' + $lt.server_jar)) + '"'),'org.languagetool.server.HTTPServer','--config',('"' + (Join-Path $projectRoot 'deploy\linux\languagetool.properties') + '"'),'--port','8082') -WorkingDirectory $runtimePath -WindowStyle Hidden -PassThru -RedirectStandardOutput (Join-Path $runtimePath 'grammar-out.log') -RedirectStandardError (Join-Path $runtimePath 'grammar-error.log')
 } else {
     Write-Output 'Grammar checker not installed (run scripts\setup_models.py grammar); grammar checks will report that it is not running.'
 }

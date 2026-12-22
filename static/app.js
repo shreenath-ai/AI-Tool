@@ -272,7 +272,7 @@ function renderGrammar(){
   else{
    for(const value of issue.replacements){const b=el('button',value===''?'Delete it':'Use “'+value+'”','secondary small-button');b.disabled=blocked;b.onclick=()=>{g.choices[issue.id]=value;renderGrammar();$('grammar-card-'+issue.id)?.focus();};actions.append(b);}
    if(!issue.replacements.length)actions.append(el('span','No suggestion: edit this yourself in your own copy if needed.','small muted'));
-   const ignore=el('button','Ignore','text-button');ignore.disabled=!!g.saved;ignore.onclick=()=>{g.ignored.add(issue.id);renderGrammar();};actions.append(ignore);
+   const ignore=el('button','Ignore','text-button');ignore.disabled=!!g.saved;ignore.onclick=()=>{g.ignored.add(issue.id);renderGrammar();};actions.append(ignore);if(issue.kind==='spelling'){const same=g.result.issues.filter(o=>o.kind==='spelling'&&o.original.toLowerCase()===issue.original.toLowerCase()&&g.choices[o.id]===undefined);if(same.length>1){const all=el('button',`Ignore all ${same.length}`,'text-button');all.disabled=!!g.saved;all.title='Ignore this word everywhere in this check';all.onclick=()=>{for(const o of same)g.ignored.add(o.id);renderGrammar();};actions.append(all);}}
    if(blocked&&!g.saved)actions.append(el('span','Overlaps a fix you accepted.','small muted'));
   }
   card.append(actions);$('grammar-issues').append(card);

@@ -37,9 +37,9 @@ def as_extraction(text):
     return {"text": text, "blocks": blocks}
 
 
-def errors_report(rows, language, url):
+def errors_report(rows, language, url, splits):
     out = {}
-    for split in ("dev", "test"):
+    for split in splits:
         part = [r for r in rows if r["split"] == split]
         caught = fixed = errors = flagged = correct = 0
         missed, alarms, by_category = [], [], collections.defaultdict(lambda: [0, 0])
@@ -73,18 +73,19 @@ def half(identifier):
     return "dev" if int(hashlib.sha256(identifier.encode()).hexdigest(), 16) % 2 == 0 else "test"
 
 
-def human_report(path, per_source, language, url):
+def human_report(path, per_source, language, url, splits):
     rows = [json.loads(line) for line in Path(path).read_text(encoding="utf-8").splitlines() if line.strip()]
     rows.sort(key=lambda r: hashlib.sha256(r["id"].encode()).hexdigest())
     out = {}
-    for split in ("dev", "test"):
+    other = {"en-GB": "en-US", "en-US": "en-GB", "en-CA": "en-GB", "en-AU": "en-US"}[language]
+    for split in splits:
         chosen, taken = [], collections.Counter()
         for row in rows:
             if half(row["id"]) == split and taken[row["source"]] < per_source:
                 chosen.append(row)
                 taken[row["source"]] += 1
         words, marks, rules, kinds, samples, seconds = 0, 0, collections.Counter(), collections.Counter(), [], 0.0
-        documents_marked = 0
+        documents_marked = hidden = 0
         for row in chosen:
             started = time.perf_counter()
             result = grammar.check(as_extraction(row["text"]), language, url)
@@ -92,6 +93,7 @@ def human_report(path, per_source, language, url):
             words += result["checked_words"]
             marks += len(result["issues"])
             documents_marked += bool(result["issues"])
+            hidden += result["hidden_spelling_terms"]
             for issue in result["issues"]:
                 rules[issue["rule"]] += 1
                 kinds[issue["kind"]] += 1
@@ -99,7 +101,17 @@ def human_report(path, per_source, language, url):
                 samples.append({"id": row["id"], "licence": row["licence"], "rule": issue["rule"], "kind": issue["kind"],
                                 "marked": issue["original"], "message": issue["message"], "suggestions": issue["replacements"][:3],
                                 "context": row["text"][max(0, a - 60):b + 60]})
-        out[split] = {"documents": len(chosen), "sources": dict(taken), "words": words, "marks": marks,
+        # A spelling mark that disappears in the other variant is a British/American difference, not a typo.
+        variant_words = {}
+        for item in samples:
+            if grammar.SPELLING_RULE.search(item["rule"]) and item["marked"] not in variant_words:
+                variant_words[item["marked"]] = not grammar.ask(item["marked"], other, url)["matches"]
+        for item in samples:
+            item["other_variant_spelling"] = bool(variant_words.get(item["marked"]))
+        variant = sum(item["other_variant_spelling"] for item in samples)
+        out[split] = {"other_variant_spelling_marks": variant, "hidden_spelling_terms": hidden,
+                      "marks_per_1000_words_without_variant": round(1000 * (marks - variant) / max(words, 1), 2),
+                      "documents": len(chosen), "sources": dict(taken), "words": words, "marks": marks,
                       "marks_per_1000_words": round(1000 * marks / max(words, 1), 2),
                       "documents_with_any_mark": documents_marked, "by_kind": dict(kinds.most_common()),
                       "by_rule": dict(rules.most_common()), "seconds": round(seconds, 1),
@@ -113,24 +125,27 @@ def main():
     parser.add_argument("--per-source", type=int, default=75, help="documents per source in each half")
     parser.add_argument("--language", default="en-GB")
     parser.add_argument("--url", default=None)
+    parser.add_argument("--split", choices=["dev", "test", "both"], default="dev",
+                        help="which half to print; tune on dev, print test once at the end")
     parser.add_argument("--out", default=str(ROOT / "runtime" / "verification" / "grammar-eval.json"))
     args = parser.parse_args()
+    splits = ("dev", "test") if args.split == "both" else (args.split,)
     rows = [json.loads(line) for line in FIXTURE.read_text(encoding="utf-8").splitlines() if line.strip()]
     report = {"grammar_version": grammar.GRAMMAR_VERSION, "language": args.language,
               "disabled_rules": list(grammar.DISABLED_RULES), "disabled_categories": list(grammar.DISABLED_CATEGORIES),
-              "created": time.strftime("%Y-%m-%d %H:%M"), "errors": errors_report(rows, args.language, args.url)}
+              "created": time.strftime("%Y-%m-%d %H:%M"), "errors": errors_report(rows, args.language, args.url, splits)}
     if args.human:
-        report["human"] = human_report(args.human, args.per_source, args.language, args.url)
+        report["human"] = human_report(args.human, args.per_source, args.language, args.url, splits)
     Path(args.out).parent.mkdir(parents=True, exist_ok=True)
     Path(args.out).write_text(json.dumps(report, indent=1, ensure_ascii=False), encoding="utf-8")
-    for split in ("dev", "test"):
+    for split in splits:
         e = report["errors"][split]
         print(f"[{split}] errors caught {e['caught']}/{e['errors']}, right fix offered {e['right_fix_offered']}/{e['errors']}, "
               f"correct sentences marked {e['correct_sentences_marked']}/{e['correct_sentences']}")
         if args.human:
             h = report["human"][split]
             print(f"[{split}] published text: {h['marks']} marks in {h['words']} words "
-                  f"({h['marks_per_1000_words']} per 1,000), {h['documents_with_any_mark']}/{h['documents']} documents marked, "
+                  f"({h['marks_per_1000_words']} per 1,000; {h['marks_per_1000_words_without_variant']} without British/American differences), {h['documents_with_any_mark']}/{h['documents']} documents marked, "
                   f"{h['words_per_second']} words/s; top rules {list(h['by_rule'].items())[:8]}")
     print("Full report:", args.out)
 
