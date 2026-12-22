@@ -31,8 +31,10 @@ VARIANTS = {
     "en-AU": "Australian English",
 }
 
-# Rules that suit academic English badly (on by default in LanguageTool, switched off here). Each was checked on published academic text
-# (scripts/eval_grammar.py, docs/GRAMMAR.md) and gives mostly false or unhelpful alarms there.
+# Rules that suit academic English badly (on by default in LanguageTool, switched off here). The first seven were
+# switched off in advance, from experience with extracted academic text; the last two after the check on the dev half
+# of published text (scripts/eval_grammar.py, docs/GRAMMAR.md). UPPERCASE_SENTENCE_START and COMMA_PARENTHESIS_WHITESPACE
+# also hide two real student errors in the held-out set; see docs/GRAMMAR.md before changing this list.
 DISABLED_RULES = {
     "EN_QUOTES": "asks for curly quotation marks; straight quotes are fine in academic writing",
     "DASH_RULE": "asks for en or em dashes instead of hyphens; a typesetting choice, not an error",
