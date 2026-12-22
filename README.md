@@ -1,6 +1,6 @@
 # Writing Lab
 
-A local-first, three-feature writing-analysis prototype: an owned trained detector, evidence-backed exact similarity, and a separate local humanizer.
+A local-first writing-analysis prototype: an owned trained detector, evidence-backed exact similarity, a separate local humanizer and a local grammar checker.
 
 **Current state: local research build, not a launch-ready public service.** No Turnitin integration or bypass claim. No hosting account, paid API, or GPU is required to run the local build.
 
@@ -25,8 +25,9 @@ The app and model listen on loopback only. Do not expose them publicly or bind t
 1. Upload TXT, DOCX, or text-based PDF (10 MB / 5,000 extracted words).
 2. Review extraction, omissions and reading order; confirm English-language prose. Language is user-declared, not automatically verified.
 3. Analyse with our trained research model and/or exact similarity. Upload and confirm references first, or supply public HTML/plain-text URLs.
-4. Open Humanizer, select a passage and generate a local candidate. Review the diff and individual item changes, then explicitly save a new immutable version.
-5. View Activity for durable job states, cancellation and reproducibility exports. Document versions export as TXT.
+4. Open Grammar to check grammar and spelling with LanguageTool running on this machine. Accept the suggestions you agree with, tick the review box and save them as a new version; nothing changes before that. See [docs/GRAMMAR.md](docs/GRAMMAR.md).
+5. Open Humanizer, select a passage and generate a local candidate. Review the diff and individual item changes, then explicitly save a new immutable version.
+6. View Activity for durable job states, cancellation and reproducibility exports. Document versions export as TXT.
 
 The local model is Qwen2.5-1.5B-Instruct, Q4_K_M GGUF, run with CPU llama.cpp. We build the workflow, not its foundation model. Downloaded artifacts and numerical detector weights stay under `models/` and are excluded from Git.
 
@@ -111,6 +112,16 @@ Research-only dataset and detector setup:
 ```
 
 Do not rerun training to select better results on an already-used test set. Preserve prior reports and designate a fresh test protocol for a new experiment.
+
+## Grammar check
+
+LanguageTool 6.6 (LGPL-2.1) runs as a separate local process on 127.0.0.1:8082, never the public LanguageTool service. Install it once (252 MB plus a 49 MB Java runtime, both checked against pinned SHA-256 hashes, into `models\languagetool`):
+
+```powershell
+.\.venv\Scripts\python.exe scripts\setup_models.py grammar
+```
+
+`start.ps1` then starts it with the app, and `stop.ps1` stops it. The app refuses a checker address that is not this machine (`WRITINGLAB_GRAMMAR_URL`, default `http://127.0.0.1:8082`). On 22 December it caught 23 of 30 new student-style errors and marked 0 of 20 correct sentences; on published academic text it shows about 10 marks per 1,000 words, mostly unknown scientific words. Which rules are switched off and why, and the full measurements, are in [docs/GRAMMAR.md](docs/GRAMMAR.md). Measure again with `scripts\eval_grammar.py` (needs the checker running).
 
 ## Verification
 

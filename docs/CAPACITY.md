@@ -132,6 +132,15 @@ A rough rule from these numbers: **one student's full flow takes about 20 to 25 
 - The risk is a **class session** where everyone clicks together. Then the last students wait up to about 10 to 12 minutes for their revision. Since the second change, uploads and analyses no longer wait behind those revisions.
 - The Oracle Arm CPU is untested with this app. It may be slower or faster than this PC. Run `scripts/load_test.py` on the server once it exists.
 
+## Grammar checker (added 22 December)
+
+Measured on this PC, not under the load test (details in `docs/GRAMMAR.md`):
+
+- A grammar check is a **short job**: it runs with extractions and analyses, before revisions. Each student can have **one** grammar check waiting or running (`GRAMMAR_BUSY`), within the usual three active jobs. The wait estimate counts it as 15 s.
+- LanguageTool itself is fast: **1,000 words in 0.3 s, 5,000 words in 1.8 s**; the first check after start-up takes 2.6 s. It runs two checks at once (`maxCheckThreads=2`); two 5,000-word checks finished in 1.9 s together. The whole job, including starting its process, was not timed separately; in the app a 149-word check finished within a few seconds.
+- **Memory:** about 205 MB at start, 400–650 MB in use, Java heap capped at 1 GB, service limit 1.5 GB. With the model (about 0.9–2 GB), worker, web app and Caddy, the Oracle server uses about 4 GB of its 12 GB.
+- Not yet measured on the Oracle Arm CPU, and `scripts/load_test.py` does not include grammar checks yet.
+
 ## Problems found and what was changed
 
 First change (commit 958b8df):

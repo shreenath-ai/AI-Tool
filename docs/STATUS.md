@@ -2,6 +2,11 @@
 
 Prepared 7 December 2026, with an update for 14 December below. All three capabilities exist in the local research build. This is not a statement that all public-launch gates have passed. The current plan and launch-blocker table are in `AGENTS.md`.
 
+## Update, 22 December 2026
+
+- **Grammar checker (new, founder decision 18 December):** LanguageTool 6.6 runs on our own server, and student text goes nowhere else. Students see suggestions in a Grammar tab; a fix is applied only after they accept it, tick the review box and save a new version. On new student-style sentences it caught 23 of 30 errors and marked 0 of 20 correct sentences. On published academic text it shows about 10 marks per 1,000 words, mostly unknown scientific words in the spelling check. 5,000 words take about 2 seconds and the checker uses about 400–650 MB. Details: `docs/GRAMMAR.md`.
+- **Checks:** 295 automated tests pass, along with the Humanizer, similarity and offline browser checks.
+
 ## Update, 14 December 2026
 
 - **Similarity:** near matches and quotes are handled, and moved clauses that are also reworded are now found more often (hand-written held-out copies 71% → 91%), with 0 false matches on every negative set.
