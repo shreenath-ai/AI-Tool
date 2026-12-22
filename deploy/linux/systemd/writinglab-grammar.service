@@ -9,7 +9,7 @@ User=writinglab
 Group=writinglab
 Environment=PYTHONDONTWRITEBYTECODE=1
 WorkingDirectory=/opt/writinglab
-ExecStart=/usr/bin/java -Xms256m -Xmx1g -XX:+UseSerialGC -XX:+ExitOnOutOfMemoryError -Djava.io.tmpdir=/tmp -cp /opt/writinglab/models/languagetool/server/languagetool-server.jar org.languagetool.server.HTTPServer --config /opt/writinglab/deploy/linux/languagetool.properties --port 8082
+ExecStart=/usr/bin/java -Xms256m -Xmx1g -XX:+UseSerialGC -XX:+ExitOnOutOfMemoryError -Djava.io.tmpdir=/tmp -cp /opt/writinglab/models/languagetool/server/LanguageTool-6.6/languagetool-server.jar org.languagetool.server.HTTPServer --config /opt/writinglab/deploy/linux/languagetool.properties --port 8082
 MemoryMax=1536M
 # Student text must never leave the server: only loopback traffic is allowed.
 IPAddressDeny=any

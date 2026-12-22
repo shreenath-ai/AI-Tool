@@ -61,10 +61,10 @@ def windows_runtime(tools):
     return release["tag_name"], runtime_sha, bool(expected)
 
 # LanguageTool 6.6 (27 March 2025) is the last release published as a zip; later versions are daily snapshots.
-# The publisher gives no checksum, so the SHA-256 was recorded at the first download (18 December 2026)
+# The publisher gives no checksum, so the SHA-256 was recorded at the first download (22 December 2026)
 # and every later download must match it.
 LANGUAGETOOL = {"version": "6.6", "url": "https://languagetool.org/download/LanguageTool-6.6.zip", "size": 251998221,
-                "sha256": "LANGUAGETOOL_SHA256"}
+                "sha256": "53600506b399bb5ffe1e4c8dec794fd378212f14aaf38ccef9b6f89314d11631"}
 JAVA_WINDOWS = {"version": "21.0.13.1+2", "size": 49108427,
                 "url": "https://github.com/adoptium/temurin21-binaries/releases/download/jdk-21.0.13.1%2B2/OpenJDK21U-jre_x64_windows_hotspot_21.0.13.1_2.zip",
                 "sha256": "e15ee1e54a5a3b38027a09cedfa87bc3348d7dd3ce50866dd3d9671d7fffc6c1"}

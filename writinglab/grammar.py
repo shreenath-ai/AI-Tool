@@ -31,7 +31,7 @@ VARIANTS = {
     "en-AU": "Australian English",
 }
 
-# Rules that suit academic English badly. Each was checked on published academic text
+# Rules that suit academic English badly (on by default in LanguageTool, switched off here). Each was checked on published academic text
 # (scripts/eval_grammar.py, docs/GRAMMAR.md) and gives mostly false or unhelpful alarms there.
 DISABLED_RULES = {
     "EN_QUOTES": "asks for curly quotation marks; straight quotes are fine in academic writing",
@@ -42,12 +42,11 @@ DISABLED_RULES = {
     "UPPERCASE_SENTENCE_START": "misreads lines that start with a symbol, a variable or a gene name",
     "COMMA_PARENTHESIS_WHITESPACE": "flags spacing inside citations, units and formulas such as (p < 0.05)",
 }
+# Off by default in LanguageTool 6.6, and kept off: they do not suit essays.
 DISABLED_CATEGORIES = {
-    "CASUAL": "casual-style advice, written for chat and email, not essays",
-    "CREATIVE_WRITING": "advice for fiction",
-    "TEXT_ANALYSIS": "statistics about the text, not errors",
-    "WIKIPEDIA": "rules for Wikipedia articles",
     "PLAIN_ENGLISH": "replaces accepted academic words (for example 'utilise', 'facilitate') with everyday ones",
+    "CREATIVE_WRITING": "advice for fiction",
+    "WIKIPEDIA": "rules for Wikipedia articles",
 }
 
 # Plain-English labels for the kinds of issue the student sees.
