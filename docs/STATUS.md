@@ -2,6 +2,14 @@
 
 Prepared 7 December 2026, with an update for 14 December below. All three capabilities exist in the local research build. This is not a statement that all public-launch gates have passed. The current plan and launch-blocker table are in `AGENTS.md`.
 
+## Update, 31 December 2026
+
+- **Student test from the founder's PC:** a guarded start script and guide (`deploy/windows/`). Tested locally with made-up data; no public link has been opened.
+- **Audit fixes:** backups now depend on the age of the last one, not on 24 hours without a restart; clean-up runs at start and a failure no longer stops the worker; a failed backup leaves no copy; a cancelled job can no longer block its owner; the owner can delete accounts and reset passwords (`python -m writinglab.maintenance`); the API description pages are off; the detector check is visible but switched off when no detector is installed.
+- **Humanizer warnings:** 16 of 21 harmful edits caught (was 14) and 4 of 21 safe edits wrongly warned (was 6) on the sealed fresh set, measured once. On the 42 development pairs used for tuning: 42 of 42 and 0 of 42 (before: 8 and 13).
+- **Grammar:** two more rules on (capital at sentence start, spaces around commas and brackets), after a check on fresh text.
+- **Known limits:** login attempts are limited per network address, not per account; a student who deletes a document also resets its share of the daily revision count.
+
 ## Update, 22 December 2026
 
 - **Grammar checker (new, founder decision 18 December):** LanguageTool 6.6 runs on our own server, and student text goes nowhere else. Students see suggestions in a Grammar tab; a fix is applied only after they accept it, tick the review box and save a new version. On new student-style sentences it caught 23 of 30 errors and marked 0 of 20 correct sentences. On published academic text it shows about 10 marks per 1,000 words, mostly unknown scientific words in the spelling check. 5,000 words take about 2 seconds and the checker uses about 400–650 MB. Details: `docs/GRAMMAR.md`.

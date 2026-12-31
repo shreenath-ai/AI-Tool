@@ -25,8 +25,6 @@ Added for the invite-only beta after the founder's decision of 18 December 2026 
 | `WHITESPACE_RULE` | Repeated spaces usually come from PDF or Word extraction | In advance |
 | `ENGLISH_WORD_REPEAT_BEGINNING_RULE` | Sentences that start with the same word are normal in methods and results | In advance |
 | `EN_UNPAIRED_BRACKETS` | Breaks on citations, numbered lists and text split across lines | In advance |
-| `UPPERCASE_SENTENCE_START` | Misreads lines that start with a symbol, variable or gene name | In advance (see "Known gaps") |
-| `COMMA_PARENTHESIS_WHITESPACE` | Flags spacing in citations, units and formulas such as (p < 0.05) | In advance (see "Known gaps") |
 | `HYPHEN_TO_EN` | Asks for an en dash in ranges such as 5-6 | Dev check |
 | `OXFORD_SPELLING_Z_NOT_S` | Asks for "-ize" in British English, but "-ise" is standard British | Dev check |
 | `EN_GB_/EN_US_/EN_NZ_SIMPLE_REPLACE` | Swaps American and British words ("quantum eraser" to "rubber") | Dev check |
@@ -98,7 +96,7 @@ LanguageTool's log records only text length, language and timing, never the text
 
 ## Known gaps
 
-- **Two rules switched off in advance hide real student errors.** `UPPERCASE_SENTENCE_START` and `COMMA_PARENTHESIS_WHITESPACE` were switched off before any measurement; the held-out set shows they miss "the second experiment…" and "small , but". Turning them back on would add 2 catches in the error set; its effect on false alarms is unmeasured. Decide with a fresh set, not the held-out one.
+- **Two rules turned back on (31 December).** `UPPERCASE_SENTENCE_START` and `COMMA_PARENTHESIS_WHITESPACE` had been switched off without measurement and hid real errors ("the second experiment…", "small , but"). The limit was set first: at most 0.5 extra marks per 1,000 words each. On 300 published texts not used for grammar before (141,105 words) they added 0.30 and 0.14, mostly species names ("L. sakei") and chemical formulas. The results above were measured before this change; the held-out set was not run again.
 - **No student writing in the false-alarm test.** Published text is a stand-in. Our own students' writing (with consent, `docs/STUDENT-WRITING-CONSENT.md`) is the right measure.
 - **The error set is small (60) and written by us.** Treat the 23 of 30 as a rough figure, not a guarantee.
 - **LanguageTool 6.6 is the last zip release** (March 2025). Later versions are daily snapshots; updating means pinning a new file and measuring again.

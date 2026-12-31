@@ -23,6 +23,19 @@ Decided 31 December 2026: start the invited student test from this PC, and move 
 
 The script checks through the public link that owner setup and cross-site requests are refused, and closes everything if a check fails. Test data stays in `runtime\beta`, apart from the everyday app. The detector is never loaded (the page shows "Not trained yet") and web search stays off. Each student gets 20 Humanizer revisions a day (`-DailyRevisions`).
 
+## Look after accounts
+
+```powershell
+$env:WRITINGLAB_DATA = "$PWD\runtime\beta"      # without this line the commands act on the everyday app
+.\.venv\Scripts\python.exe -m writinglab.maintenance accounts
+.\.venv\Scripts\python.exe -m writinglab.maintenance reset-password --name STUDENT
+.\.venv\Scripts\python.exe -m writinglab.maintenance delete-account --name STUDENT
+.\.venv\Scripts\python.exe -m writinglab.maintenance delete-students --confirm   # end of the test
+Remove-Item Env:WRITINGLAB_DATA
+```
+
+Deleting cannot be undone. Backups made earlier still hold the data until the app has made newer ones and removed copies older than two days; at the end of the test, also delete `runtime\beta` by hand.
+
 ## Limits
 
 - Cloudflare offers quick tunnels for testing only, with no uptime guarantee. The address changes on every start, so students need the new link each time.

@@ -146,7 +146,7 @@ While the worker runs, expired documents are purged hourly after seven days from
 .\.venv\Scripts\python.exe -m writinglab.maintenance backup
 ```
 
-Daily backups occur while the worker remains running; snapshots have a two-day pruning window applied at backup time. Backups are local only, unencrypted, and are not protection against disk failure. Restore is operator-only: stop all project services first, then use `maintenance restore --snapshot <complete snapshot directory>`. It invalidates sessions, reapplies the current deletion ledger, and marks interrupted jobs failed. Never delete the current deletion ledger when restoring.
+The worker makes a backup when the newest one is a day old, checked at start and hourly; snapshots older than two days are removed at the next backup. The same tool lists accounts (`accounts`), deletes one (`delete-account --name X`) or all students (`delete-students --confirm`), and resets a password (`reset-password --name X`). Backups are local only, unencrypted, and are not protection against disk failure. Restore is operator-only: stop all project services first, then use `maintenance restore --snapshot <complete snapshot directory>`. It invalidates sessions, reapplies the current deletion ledger, and marks interrupted jobs failed. Never delete the current deletion ledger when restoring.
 
 ## Parsing and fetching isolation
 
@@ -162,6 +162,8 @@ Limits use rlimits on Linux and a job object on Windows. All source fetches in o
 This is not a kernel sandbox: a flaw in Python or a parser library could still reach whatever the operating-system account can reach. On the hosted server, run the app under its own low-privilege account.
 
 ## Deployment
+
+For a small invited test from a Windows PC, see [`deploy/windows/`](deploy/windows/README.md).
 
 [`deploy/linux/`](deploy/linux/README.md) installs the app on an Ubuntu server: HTTPS through Caddy, secure cookies, an exact allowed-host list, and each service under its own low-privilege `writinglab` account with systemd restrictions. The app refuses to start when it may serve a public host name without secure cookies. Owner setup stays local-only (use an SSH tunnel).
 

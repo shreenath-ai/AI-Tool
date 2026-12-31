@@ -14,7 +14,7 @@ An invite-only beta on a real website by **1 January 2027**, for international s
 - **Hosting: Oracle Cloud Always Free** (14 December). The founder creates the account (Ampere A1, 2 OCPU, 12 GB, Ubuntu 24.04; steps in `docs/ORACLE-SETUP.md`). Home region: **UK South (London)**, chosen because most students are studying abroad; Frankfurt or Amsterdam if London has no capacity. Host name: decide when the server is ready (free DuckDNS suggested). Backup only if Oracle has no capacity: founder's PC with a Cloudflare quick tunnel.
 - **Student test starts from the founder's PC** (31 December): use the founder's PC with a free Cloudflare quick tunnel first (`deploy/windows/README.md`), then move to Oracle. It goes online only after the privacy notice is final and the founder approves.
 - **Second open model for detector training: yes, Mistral 7B Instruct v0.3** (Apache-2.0, not gated; checked on the official model page 14 December). Train and validation only, like Qwen. Phi-3.5-mini stays test-only. Not chosen: Llama 3.2 (outputs used to train a model require a "Llama" name), Gemma (separate terms).
-- **Humanizer warnings** (14 December): improve the checks on a NEW development set, then measure once on the sealed fresh set (`runtime/overnight/humanizer-fresh-dec14-sealed.zip`, never used for tuning). Until then, ship with a stronger on-screen warning and the required "I checked the meaning" tick. Baseline on the fresh set: 14 of 21 harmful edits caught, 6 of 21 safe edits wrongly warned.
+- **Humanizer warnings** (14 December): improve the checks on a NEW development set, then measure once on the sealed fresh set (`runtime/overnight/humanizer-fresh-dec14-sealed.zip`, never used for tuning). Until then, ship with a stronger on-screen warning and the required "I checked the meaning" tick. Baseline on the fresh set: 14 of 21 harmful edits caught, 6 of 21 safe edits wrongly warned. **Done 31 December** (`writinglab/meaning_cues.py`, preservation-v6): the one sealed measurement gave 16 of 21 harmful edits caught (was 14) and 4 of 21 safe edits wrongly warned (was 6). The sealed set is now used: never tune against it. The on-screen warning and the tick stay.
 - **Student writing consent** (14 December): run by the founder, who lives in Germany (so GDPR applies to the operator directly), with a new project email (still to create). Students are mainly Indian and other international students studying abroad (UK/EU, USA/Canada/Australia), some in India, so a GDPR check of the form and privacy notice is needed before collecting. 18 or older only. Do not ask first language or English level. Delete all collected texts on 28 February 2027 (the final report date); students can withdraw until then. Beta accounts: kept until the beta ends, then deleted (end date still to set).
 - **Detector: student English for false alarms** (14 December): PERSUADE 2.0 essays (CC BY 4.0; 1,330 by English learners, 1,330 not) are sealed in the test set now, and writing from our own students will be collected with explicit, separate consent (at least 300 documents). Evaluation only, never training. See `docs/DETECTOR-PLAN.md`.
 - **Grammar checker ships before the beta** (18 December): added after an outside review rated it P1. LanguageTool (open source, LGPL-2.1) runs on our own server only; student text is never sent to the public LanguageTool service or any paid API. Fixes are applied only after the student accepts them and saves. See `docs/GRAMMAR.md`.
@@ -35,12 +35,12 @@ An invite-only beta on a real website by **1 January 2027**, for international s
 | Area | Problem | Needed | Status |
 |---|---|---|---|
 | Detector data | Rights to human training text are not cleared (local research only) | Retrain on permitted text | Human data done: 3,184 CC0/CC BY items, splits and sealed test (see `docs/DETECTOR-PLAN.md`); AI text and non-native student text still needed |
-| Detector quality | Caught 2 of 39 AI texts | Improve and test on fresh data | Open: best trial model misses most polished text on validation (20 of 103 caught); sealed test unopened |
+| Detector quality | Caught 2 of 39 AI texts | Improve and test on fresh data | **Paused until after the beta** (founder, 22 December; no training or AI-text generation). The beta shows the check switched off with "Not trained yet". Sealed test unopened |
 | Similarity | Exact matches of 12+ words only | Near-match and quote handling | Done (merge d844e95) |
-| Humanizer | Can change meaning unnoticed | Clear warnings | Done (PR #1) |
-| Hosting | Loopback only | HTTPS server, secure cookies, allowed hosts | Kit done and tested in a local Ubuntu 24.04 system (`deploy/linux/`); needs the server and a host name |
+| Humanizer | Can change meaning unnoticed | Clear warnings | Done, but about 1 in 4 harmful edits in the fresh set still gets no warning (16 of 21 caught), so students must check the meaning themselves |
+| Hosting | Loopback only | HTTPS server, secure cookies, allowed hosts | Kit done and tested in a local Ubuntu 24.04 system (`deploy/linux/`); needs the server and a host name. First student test: founder's PC (`deploy/windows/`), ready and tested locally; the real link is not opened yet |
 | Safety | Parser and URL fetcher not isolated, no parser memory limit | Fix before outside uploads | Done (PR #3); low-privilege service account still needed on the host |
-| Privacy | No privacy notice | Write it; review provider terms | Draft done (PR #2, #4); founder decisions in `docs/PILOT-PRIVACY.md` |
+| Privacy | No privacy notice | Write it; review provider terms | Page rewritten on 31 December for the PC test, with Cloudflare named. Needs from the founder: operator name, contact email, end date; and a GDPR check |
 | Grammar | No grammar check (founder decision, 18 December) | Local checker, review before save | Done, merged into `main` on 22 December (PR #5, merge 8e359fb): LanguageTool 6.6 on 127.0.0.1:8082, Grammar tab, 23 of 30 new student-style errors caught, 0 of 20 correct sentences marked, about 10 marks per 1,000 words on published text (`docs/GRAMMAR.md`). Needs the server install and a timing run there |
 | Recovery and capacity | Untested | Test off-host recovery and load | Off-server copy and restore drill pass locally. Load test (`scripts/load_test.py`, `docs/CAPACITY.md`): 1–20 students at once on 2 CPUs, 0 failures; jobs run one at a time, so 20 at once wait about 8 min (one revision ≈ 12 s on quiet CPUs). Done: account limit set by `WRITINGLAB_MAX_ACCOUNTS` (default 3: founder must raise it), extractions and analyses run before revisions, one revision at a time per student, optional daily limit (`WRITINGLAB_DAILY_REVISIONS`, off), waiting jobs show "N jobs ahead of yours (about M minutes)". Still to do: re-run on the real server |
 
@@ -54,19 +54,19 @@ Hosting choice (decided 14 December): Oracle Cloud Always Free Arm server (2 OCP
 
 ## Next (aligned on 14 December; Claude Code about 70%, Codex about 30%)
 
-Detector status on 14 December: 3,184 human texts, 2,660 PERSUADE essays and 217 Qwen test texts sealed; the held-out Phi test batch is being generated by Claude Code. Best trial model (pilot B, validation only): 3 of 399 human documents flagged (upper bound 1.9%), 109 of 109 written-from-title texts caught, only 20 of 103 polished texts caught. Not ready. The sealed test stays closed until a model passes the gate on validation and the founder agrees to the one final run.
+Detector: paused until after the beta (22 December). The sealed test stays closed until a model passes the gate on validation and the founder agrees to the one final run.
 
 **Claude Code**
 
-1. Phi test batch: finish, check the seal, then tell Codex (in `runtime/overnight/codex-progress.md`) that task 1 below can start.
-2. Detector, validation only: train pilot C when Codex's new polished texts arrive, and try one stronger scorer aimed at polished text (for example, likelihood features from the local Qwen model). Report against the full gate, including every subgroup.
-3. Similarity: moved clauses that are also reworded. Done on 14 December (branch `claude/similarity-moved-reworded`, not merged): hand-written moved and reworded copies 71% → 91% found (held-out), synthetic moved + every 3rd/4th word 16–18% → 28–32%, 0 false matches on every negative set. See `README.md`.
-4. Merge and keep `eval/pilot-fixtures` green: Codex's `47cb7ea` (Humanizer 0 of 30 safe edits flagged) after a review; update the status table above.
+1. Student test from the PC: put the founder's details on the privacy page, then open the link with the founder's approval and check it (`deploy/windows/README.md`).
+2. Detector: nothing until after the beta.
+3. Similarity: moved clauses that are also reworded. Done on 14 December and merged: hand-written moved and reworded copies 71% → 91% found (held-out), synthetic moved + every 3rd/4th word 16–18% → 28–32%, 0 false matches on every negative set. See `README.md`.
+4. Humanizer warnings: done (see "Founder decisions"). Any further work needs a new sealed set.
 5. Hosting, once the founder has the Oracle account and a host name: install with `deploy/linux/`, HTTPS, re-run `scripts/load_test.py` there.
-6. Grammar checker (merged into `main`, PR #5): install it on the server with `deploy/linux/` and time it there; decide with a fresh set whether to turn `UPPERCASE_SENTENCE_START` and `COMMA_PARENTHESIS_WHITESPACE` back on (`docs/GRAMMAR.md`, Known gaps).
+6. Grammar checker (merged into `main`, PR #5): install it on the server with `deploy/linux/` and time it there. The two undecided rules were turned on after a check on fresh text (`docs/GRAMMAR.md`).
 7. Words students see: detector page and result card to match the final results; privacy notice and consent form once the founder decides (`docs/PILOT-PRIVACY.md`, Part C of `docs/STUDENT-WRITING-CONSENT.md`).
 
-**Codex**
+**Codex** (away for a few days from 31 December; Claude Code covers urgent work. Detector tasks 1, 3 and 4 are paused; task 2 is done)
 
 1. After the Phi seal line in the progress file: generate Qwen "polish" texts for train and validation groups that have none (human-only arXiv and PMC groups). Log counts. Never Phi outside test.
 2. Humanizer: write a fresh set of safe and harmful edits that nobody has tuned against, and report the warning rates on it (the seeded set is now 110 of 110 caught, 0 of 30 safe flagged).

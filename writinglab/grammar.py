@@ -16,7 +16,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
-GRAMMAR_VERSION = "languagetool-academic-v1"
+GRAMMAR_VERSION = "languagetool-academic-v2"
 URL = os.environ.get("WRITINGLAB_GRAMMAR_URL", "http://127.0.0.1:8082")
 CHUNK_CHARACTERS = 20_000  # one request per chunk of whole prose blocks
 TIMEOUT = 90  # seconds for one chunk; the worker stops the whole job at 240 s
@@ -31,18 +31,16 @@ VARIANTS = {
     "en-AU": "Australian English",
 }
 
-# Rules that suit academic English badly (on by default in LanguageTool, switched off here). The first seven were
+# Rules that suit academic English badly (on by default in LanguageTool, switched off here). The first five were
 # switched off in advance, from experience with extracted academic text; the last two after the check on the dev half
 # of published text (scripts/eval_grammar.py, docs/GRAMMAR.md). UPPERCASE_SENTENCE_START and COMMA_PARENTHESIS_WHITESPACE
-# also hide two real student errors in the held-out set; see docs/GRAMMAR.md before changing this list.
+# were off too until 31 December, when fresh text showed they rarely misfire.
 DISABLED_RULES = {
     "EN_QUOTES": "asks for curly quotation marks; straight quotes are fine in academic writing",
     "DASH_RULE": "asks for en or em dashes instead of hyphens; a typesetting choice, not an error",
     "WHITESPACE_RULE": "repeated spaces usually come from PDF or Word extraction, not from the student",
     "ENGLISH_WORD_REPEAT_BEGINNING_RULE": "flags sentences that start with the same word; normal in methods and results",
     "EN_UNPAIRED_BRACKETS": "breaks on citations, numbered lists and text split across lines",
-    "UPPERCASE_SENTENCE_START": "misreads lines that start with a symbol, a variable or a gene name",
-    "COMMA_PARENTHESIS_WHITESPACE": "flags spacing inside citations, units and formulas such as (p < 0.05)",
     "HYPHEN_TO_EN": "asks for an en dash in number ranges such as 5-6; a typesetting choice, not an error",
     "OXFORD_SPELLING_Z_NOT_S": "asks for '-ize' in British English, but '-ise' (organise, analysed) is standard British spelling",
 }
