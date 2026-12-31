@@ -1,7 +1,7 @@
-param([switch]$QA)
+param([switch]$QA, [switch]$Beta)
 $ErrorActionPreference = 'Stop'
 $projectRoot = [IO.Path]::GetFullPath($PSScriptRoot)
-$pidFile = Join-Path $projectRoot $(if ($QA) { 'runtime\qa\services.json' } else { 'runtime\services.json' })
+$pidFile = Join-Path $projectRoot $(if ($QA) { 'runtime\qa\services.json' } elseif ($Beta) { 'runtime\beta\services.json' } else { 'runtime\services.json' })
 if (-not (Test-Path -LiteralPath $pidFile)) { throw 'No project service record found.' }
 $serviceIds = Get-Content -LiteralPath $pidFile -Raw | ConvertFrom-Json
 $allProcesses = @(Get-CimInstance Win32_Process)
