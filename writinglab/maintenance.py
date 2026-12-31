@@ -4,9 +4,12 @@ import json
 import shutil
 import sqlite3
 import time
+from contextlib import closing
 from pathlib import Path
 from . import db
 from .config import DATA, RETENTION_DAYS
+
+BACKUP_EVERY = 86400
 
 def purge():
     with db.connection() as con:
@@ -20,6 +23,12 @@ def purge():
         con.execute('DELETE FROM requests WHERE expires<?', (time.time(),))
     return len(expired)
 
+def backup_due():
+    """True when the newest complete snapshot is a day old. Read from disk, so a PC that restarts still gets backups."""
+    folder = DATA / "backups"
+    done = [f.stat().st_mtime for f in folder.iterdir() if (f / "snapshot.json").exists()] if folder.exists() else []
+    return not done or time.time() - max(done) > BACKUP_EVERY
+
 def backup():
     # SQLite backup API + an IMMEDIATE transaction prevent file changes during snapshot.
     folder = DATA / "backups" / time.strftime("%Y%m%d-%H%M%S")
@@ -27,12 +36,15 @@ def backup():
     try:
         with db.connection() as lock:
             lock.execute("BEGIN IMMEDIATE")
-            with sqlite3.connect(DATA / "writinglab.sqlite3", timeout=10) as source, sqlite3.connect(folder / "writinglab.sqlite3") as target:
+            with closing(sqlite3.connect(DATA / "writinglab.sqlite3", timeout=10)) as source, closing(sqlite3.connect(folder / "writinglab.sqlite3")) as target:
                 source.backup(target)
             shutil.copytree(DATA / "files", folder / "files")
         (folder / "snapshot.json").write_text(json.dumps({"created": time.time(), "retention_days": 2}), encoding="utf-8")
     except Exception:
-        (folder / "INCOMPLETE").write_text("Do not restore this snapshot.")
+        # Do not keep a second, unusable copy of students' documents.
+        shutil.rmtree(folder, ignore_errors=True)
+        if folder.exists():
+            (folder / "INCOMPLETE").write_text("Do not restore this snapshot.")
         raise
     # Enforce an independently short backup retention window.
     for old in (DATA / "backups").iterdir():
@@ -48,7 +60,7 @@ def restore(folder):
         raise ValueError("Incomplete snapshot")
     ledger = db.read_json(DATA / "deletions.json") if (DATA / "deletions.json").exists() else {}
     # The caller must stop app and worker before restore. Never restore auth sessions.
-    with sqlite3.connect(folder / "writinglab.sqlite3") as source, sqlite3.connect(DATA / "writinglab.sqlite3") as target:
+    with closing(sqlite3.connect(folder / "writinglab.sqlite3")) as source, closing(sqlite3.connect(DATA / "writinglab.sqlite3")) as target:
         source.backup(target)
     for path in (DATA / "files").iterdir():
         if path.is_dir():
@@ -58,14 +70,62 @@ def restore(folder):
         con.execute("BEGIN IMMEDIATE")
         con.execute("DELETE FROM sessions")
         con.execute("DELETE FROM invites")
-        for doc in ledger:
-            db.delete_document(con, doc)
+        for item in ledger:
+            if item.startswith("account:"):
+                remove_account(con, item.removeprefix("account:"))
+            else:
+                db.delete_document(con, item)
         con.execute("UPDATE jobs SET state='failed',stage='Restored snapshot',error='RESTORE_INTERRUPTED: Re-run this operation.' WHERE state IN ('queued','running')")
     purge()
 
+def remove_account(con, account):
+    """Delete a student's documents, jobs, activity records, sessions and account."""
+    for (doc,) in con.execute("SELECT id FROM documents WHERE owner=?", (account,)).fetchall():
+        db.delete_document(con, doc)
+    ledger_path = DATA / "deletions.json"
+    ledger = db.read_json(ledger_path) if ledger_path.exists() else {}
+    db.write_json(ledger_path, ledger | {"account:" + account: time.time()})
+    for table in ("jobs", "requests", "audit"):
+        con.execute(f"DELETE FROM {table} WHERE owner=?", (account,))
+    con.execute("DELETE FROM users WHERE id=?", (account,))
+
+def find_student(con, name):
+    row = con.execute("SELECT id,admin FROM users WHERE name=?", (name,)).fetchone()
+    if not row:
+        raise ValueError("No account with that name.")
+    return row
+
+def delete_account(name):
+    with db.connection() as con:
+        con.execute("BEGIN IMMEDIATE")
+        row = find_student(con, name)
+        if row["admin"]:
+            raise ValueError("The owner account cannot be deleted here.")
+        remove_account(con, row["id"])
+
+def delete_students():
+    """End of the beta: remove every account except the owner's."""
+    with db.connection() as con:
+        con.execute("BEGIN IMMEDIATE")
+        students = [r[0] for r in con.execute("SELECT id FROM users WHERE admin=0")]
+        for account in students:
+            remove_account(con, account)
+    return len(students)
+
+def reset_password(name, password):
+    from .main import Login, passwords
+    Login(name=name, password=password)  # same length rules as sign-up
+    with db.connection() as con:
+        con.execute("BEGIN IMMEDIATE")
+        account = find_student(con, name)["id"]
+        con.execute("UPDATE users SET password=? WHERE id=?", (passwords.hash(password), account))
+        con.execute("DELETE FROM sessions WHERE user_id=?", (account,))
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
-    parser.add_argument("action", choices=["purge", "backup", "restore"])
+    parser.add_argument("action", choices=["purge", "backup", "restore", "accounts", "delete-account", "delete-students", "reset-password"])
+    parser.add_argument("--name", help="account name")
+    parser.add_argument("--confirm", action="store_true", help="needed by delete-students")
     parser.add_argument("--snapshot")
     args = parser.parse_args()
     db.init()
@@ -73,6 +133,28 @@ if __name__ == "__main__":
         print("Purged documents:", purge())
     elif args.action == "backup":
         print(backup())
+    elif args.action == "accounts":
+        with db.connection() as con:
+            for row in con.execute("SELECT name,admin,created FROM users ORDER BY created"):
+                print(time.strftime("%Y-%m-%d", time.localtime(row["created"])), row["name"], "(owner)" if row["admin"] else "")
+    elif args.action == "delete-students":
+        if not args.confirm:
+            parser.error("add --confirm: this deletes every student account and document and cannot be undone")
+        print("Deleted student accounts:", delete_students(), "- backups made earlier still hold them for up to two days of running time")
+    elif args.action in ("delete-account", "reset-password"):
+        if not args.name:
+            parser.error("--name is required")
+        try:
+            if args.action == "delete-account":
+                delete_account(args.name)
+                print("Account and documents deleted. Backups made earlier still hold them for up to two days of running time.")
+            else:
+                import getpass
+                reset_password(args.name, getpass.getpass("New password (at least 12 characters, not shown): "))
+                print("Password changed; the student is signed out everywhere.")
+        except ValueError as exc:
+            parser.error("Use 2-50 letters, digits, dots, dashes or underscores and a password of 12-128 characters."
+                         if type(exc).__name__ == "ValidationError" else str(exc))
     elif not args.snapshot:
         parser.error("--snapshot is required")
     else:

@@ -1,5 +1,6 @@
 import re
 from collections import Counter
+from .meaning_cues import canonical, compare_order
 from .revision_risks import changed_text, changed_pairs, review_changes
 
 PATTERNS = {
@@ -89,6 +90,10 @@ def normalize_claim(text):
 
 
 def local_differences(before, after, kind, pattern):
+    before, after = canonical(before), canonical(after)
+    if kind == "conditions" and compare_order(before, after) == "same":
+        # "A before B" and "B after A" state the same order.
+        before, after = (re.sub(r"\b(?:before|after|once)\b", " ", t, flags=re.I) for t in (before, after))
     if kind == "scope":
         def plural(text):
             return re.sub(r"\b(?:each|every)\s+([a-z]+)\b", r"all \1s", text.casefold())
@@ -138,6 +143,6 @@ def check(original, revised, protected=None):
         if delta:
             changes.append({"category": "protected_text", "action": "added" if delta > 0 else "removed",
                             "value": value, "count": abs(delta)})
-    return {"version": "preservation-v5", "changes": changes, "needs_review": True,
+    return {"version": "preservation-v6", "changes": changes, "needs_review": True,
             "automatic_acceptance_allowed": False,
             "note": "Heuristic checks can miss changes in meaning. Review the full comparison before saving."}

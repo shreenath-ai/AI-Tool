@@ -28,7 +28,7 @@ async def lifespan(app):
     db.init()
     yield
 
-app = FastAPI(title="Writing Lab", version=__version__, lifespan=lifespan)
+app = FastAPI(title="Writing Lab", version=__version__, lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
 app.add_middleware(TrustedHostMiddleware, allowed_hosts=ALLOWED_HOSTS)
 app.mount("/static", StaticFiles(directory=ROOT / "static"), name="static")
 

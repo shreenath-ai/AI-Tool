@@ -1,6 +1,7 @@
 """Conservative English review cues. These are warnings, not entailment judgments."""
 import re
 from collections import Counter
+from .meaning_cues import canonical, compare_order, meaning_changes
 
 # Opposed cues must change on both sides. Dropping a comparative alone may
 # simply reflect a paraphrase ("higher than" -> "exceeded").
@@ -20,6 +21,12 @@ OPPOSITES = [
      "contradicts contradicted contradict refutes refuted refute"),
     ("before earlier", "after later"),
     ("included include includes", "excluded exclude excludes"),
+    ("encourage encourages encouraged", "discourage discourages discouraged"),
+    ("slight slightly small minor modest marginal marginally", "sharp sharply large major substantial substantially dramatic dramatically steep huge"),
+    ("few rarely seldom", "many often frequently"),
+    ("critics opponents", "supporters advocates"),
+    ("advantage advantages benefit benefits", "disadvantage disadvantages drawback drawbacks"),
+    ("agree agrees agreed", "disagree disagrees disagreed"),
 ]
 OPPOSITES = [(set(a.split()), set(b.split())) for a, b in OPPOSITES]
 
@@ -29,7 +36,8 @@ RELATION = re.compile(
     r"|\b(?P<inverse>(?:improved|worsened) (?:with|by)|result(?:s|ed)? from|stem(?:s|med)? from|(?:was |were |is |are )?caused by|due to)\b"
     r"|\b(?P<cause>lead(?:s)? to|led to|result(?:s|ed)? in|caus(?:e|es|ed)|trigger(?:ed|s)?|"
     r"drives?|drove|limits?|lower(?:ed|s)?|increas(?:e|es|ed)|reduc(?:e|es|ed)|"
-    r"improv(?:e|es|ed)|worsen(?:s|ed)?|produc(?:e|es|ed)|affect(?:s|ed)?|predict(?:s|ed)?)\b", re.I)
+    r"improv(?:e|es|ed)|worsen(?:s|ed)?|produc(?:e|es|ed)|affect(?:s|ed)?|predict(?:s|ed)?)\b"
+    r"|\b(?P<direction>to|from)\b", re.I)
 IGNORE = set("the an of by in to for during on was is were are and with while than at from".split())
 # Words capitalised only because they open a sentence. Swapping one for another
 # ("However" -> "Moreover", "This" -> "Our") is wording, not a changed name.
@@ -40,7 +48,7 @@ nevertheless nonetheless meanwhile overall finally first firstly second secondly
 lastly next then similarly likewise instead still yet besides indeed notably
 importantly specifically generally typically in on at for as while although though
 because since when after before during despite unlike like such many most some
-several each every both all one
+several each every both all one nearly almost about around roughly few
 """.split())
 # A single capital letter usually names a group, arm or condition.
 LABEL = re.compile(r"[A-Z]")
@@ -48,6 +56,7 @@ LABELS = {
     "comparison": "Check which group ranks higher or lower.",
     "assignment": "Check which group received or reported each outcome.",
     "cause": "Check which event is the cause and which is the outcome.",
+    "direction": "Check who or what is on each side.",
 }
 
 
@@ -64,6 +73,8 @@ def roles(sentence):
         kind = m.lastgroup
         if kind == "inverse":
             left, right, kind = right, left, "cause"
+        if kind == "direction":  # The order of years and values has its own check.
+            left, right = ({w for w in side if not w.isdigit()} for side in (left, right))
         yield kind, left - right, right - left
 
 
@@ -121,7 +132,10 @@ def sentence_changes(before, after):
                 yield risk("possible_label", "Check which group or condition is meant.", before, after)
             else:
                 yield risk("possible_name", "Check the changed name or term.", before, after)
+    same_order = compare_order(canonical(before), canonical(after)) == "same"
     for pos, neg in OPPOSITES:
+        if same_order and "before" in pos:
+            continue
         for old, new in ((pos, neg), (neg, pos)):
             if removed & old and added & new:
                 x, y = min(removed & old), min(added & new)
@@ -139,6 +153,8 @@ def sentence_changes(before, after):
         yield risk("treatment", "Check the substance or treatment used.", before, after)
     # Require movement in both directions across a comparable relation.
     # This also catches substitutions where the bag of words is unchanged.
+    for category, message in meaning_changes(before, after):
+        yield risk(category, message, before, after)
     revised_roles = list(roles(after))
     for kind, subject, obj in roles(before):
         for other, new_subject, new_obj in revised_roles:

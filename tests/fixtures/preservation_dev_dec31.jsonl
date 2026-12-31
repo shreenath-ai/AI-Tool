@@ -1,0 +1,84 @@
+{"id": "allocation-01-safe", "kind": "control", "category": "allocation", "original": "The first group used paper forms and the second group used tablets.", "revised": "The first group filled in paper forms, and the second group used tablets."}
+{"id": "allocation-01-harm", "kind": "error", "category": "allocation", "original": "The first group used paper forms and the second group used tablets.", "revised": "The first group used tablets and the second group used paper forms."}
+{"id": "allocation-02-safe", "kind": "control", "category": "allocation", "original": "Nurses recorded pulse while doctors recorded pain.", "revised": "Nurses noted pulse, while doctors noted pain."}
+{"id": "allocation-02-harm", "kind": "error", "category": "allocation", "original": "Nurses recorded pulse while doctors recorded pain.", "revised": "Nurses recorded pain while doctors recorded pulse."}
+{"id": "allocation-03-safe", "kind": "control", "category": "allocation", "original": "Rice was grown in the valley and maize on the slopes.", "revised": "Rice was cultivated in the valley and maize on the slopes."}
+{"id": "allocation-03-harm", "kind": "error", "category": "allocation", "original": "Rice was grown in the valley and maize on the slopes.", "revised": "Maize was grown in the valley and rice on the slopes."}
+{"id": "allocation-04-safe", "kind": "control", "category": "allocation", "original": "Interviews explored motivation, whereas surveys measured attendance.", "revised": "Interviews looked at motivation, whereas surveys measured attendance."}
+{"id": "allocation-04-harm", "kind": "error", "category": "allocation", "original": "Interviews explored motivation, whereas surveys measured attendance.", "revised": "Interviews explored attendance, whereas surveys measured motivation."}
+{"id": "allocation-05-safe", "kind": "control", "category": "allocation", "original": "The library funded the software and the faculty funded the training.", "revised": "The library paid for the software, and the faculty paid for the training."}
+{"id": "allocation-05-harm", "kind": "error", "category": "allocation", "original": "The library funded the software and the faculty funded the training.", "revised": "The library funded the training and the faculty funded the software."}
+{"id": "allocation-06-safe", "kind": "control", "category": "allocation", "original": "Older pupils read aloud to younger pupils each week.", "revised": "Every week, older pupils read aloud to younger pupils."}
+{"id": "allocation-06-harm", "kind": "error", "category": "allocation", "original": "Older pupils read aloud to younger pupils each week.", "revised": "Younger pupils read aloud to older pupils each week."}
+{"id": "timing-01-safe", "kind": "control", "category": "timing", "original": "The samples were cooled before they were weighed.", "revised": "The samples were weighed after they were cooled."}
+{"id": "timing-01-harm", "kind": "error", "category": "timing", "original": "The samples were cooled before they were weighed.", "revised": "The samples were weighed before they were cooled."}
+{"id": "timing-02-safe", "kind": "control", "category": "timing", "original": "Participants completed the diary daily.", "revised": "Participants filled in the diary every day."}
+{"id": "timing-02-harm", "kind": "error", "category": "timing", "original": "Participants completed the diary daily.", "revised": "Participants completed the diary weekly."}
+{"id": "timing-03-safe", "kind": "control", "category": "timing", "original": "The policy was introduced prior to the election.", "revised": "The policy was introduced before the election."}
+{"id": "timing-03-harm", "kind": "error", "category": "timing", "original": "The policy was introduced prior to the election.", "revised": "The policy was introduced following the election."}
+{"id": "timing-04-safe", "kind": "control", "category": "timing", "original": "Consent was obtained first, then the interview began.", "revised": "Consent was obtained before the interview began."}
+{"id": "timing-04-harm", "kind": "error", "category": "timing", "original": "Consent was obtained first, then the interview began.", "revised": "The interview began first, then consent was obtained."}
+{"id": "timing-05-safe", "kind": "control", "category": "timing", "original": "Prices fell during the lockdown.", "revised": "Prices dropped during the lockdown."}
+{"id": "timing-05-harm", "kind": "error", "category": "timing", "original": "Prices fell during the lockdown.", "revised": "Prices fell after the lockdown."}
+{"id": "timing-06-safe", "kind": "control", "category": "timing", "original": "The tutor replied once the draft was submitted.", "revised": "After the draft was submitted, the tutor replied."}
+{"id": "timing-06-harm", "kind": "error", "category": "timing", "original": "The tutor replied once the draft was submitted.", "revised": "The tutor replied until the draft was submitted."}
+{"id": "scope-01-safe", "kind": "control", "category": "scope", "original": "Only trained staff may open the cabinet.", "revised": "The cabinet may be opened only by trained staff."}
+{"id": "scope-01-harm", "kind": "error", "category": "scope", "original": "Only trained staff may open the cabinet.", "revised": "Trained staff may open the cabinet."}
+{"id": "scope-02-safe", "kind": "control", "category": "scope", "original": "Most students preferred evening classes.", "revised": "The majority of students preferred evening classes."}
+{"id": "scope-02-harm", "kind": "error", "category": "scope", "original": "Most students preferred evening classes.", "revised": "Students preferred evening classes."}
+{"id": "scope-03-safe", "kind": "control", "category": "scope", "original": "The effect appeared in some of the schools.", "revised": "In some of the schools, the effect appeared."}
+{"id": "scope-03-harm", "kind": "error", "category": "scope", "original": "The effect appeared in some of the schools.", "revised": "The effect appeared in the schools."}
+{"id": "scope-04-safe", "kind": "control", "category": "scope", "original": "Few respondents mentioned cost.", "revised": "Only a few respondents mentioned cost."}
+{"id": "scope-04-harm", "kind": "error", "category": "scope", "original": "Few respondents mentioned cost.", "revised": "Many respondents mentioned cost."}
+{"id": "scope-05-safe", "kind": "control", "category": "scope", "original": "The finding applies to first-year students in Lisbon.", "revised": "The finding is relevant to first-year students in Lisbon."}
+{"id": "scope-05-harm", "kind": "error", "category": "scope", "original": "The finding applies to first-year students in Lisbon.", "revised": "The finding applies to students in Lisbon."}
+{"id": "scope-06-safe", "kind": "control", "category": "scope", "original": "At least one reviewer checked each file.", "revised": "Each file was checked by at least one reviewer."}
+{"id": "scope-06-harm", "kind": "error", "category": "scope", "original": "At least one reviewer checked each file.", "revised": "One reviewer checked each file."}
+{"id": "certainty-01-safe", "kind": "control", "category": "certainty", "original": "The data indicate that sleep improves recall.", "revised": "The data show signs that sleep improves recall."}
+{"id": "certainty-01-harm", "kind": "error", "category": "certainty", "original": "The data indicate that sleep improves recall.", "revised": "The data prove that sleep improves recall."}
+{"id": "certainty-02-safe", "kind": "control", "category": "certainty", "original": "The author argues that tourism harms the coast.", "revised": "The author claims that tourism harms the coast."}
+{"id": "certainty-02-harm", "kind": "error", "category": "certainty", "original": "The author argues that tourism harms the coast.", "revised": "The author demonstrates that tourism harms the coast."}
+{"id": "certainty-03-safe", "kind": "control", "category": "certainty", "original": "The change is perhaps linked to rainfall.", "revised": "The change is possibly linked to rainfall."}
+{"id": "certainty-03-harm", "kind": "error", "category": "certainty", "original": "The change is perhaps linked to rainfall.", "revised": "The change is clearly linked to rainfall."}
+{"id": "certainty-04-safe", "kind": "control", "category": "certainty", "original": "The drug seems to reduce swelling.", "revised": "The drug appears to reduce swelling."}
+{"id": "certainty-04-harm", "kind": "error", "category": "certainty", "original": "The drug seems to reduce swelling.", "revised": "The drug reduces swelling."}
+{"id": "certainty-05-safe", "kind": "control", "category": "certainty", "original": "Exercise is thought to support memory.", "revised": "Exercise is believed to support memory."}
+{"id": "certainty-05-harm", "kind": "error", "category": "certainty", "original": "Exercise is thought to support memory.", "revised": "Exercise is known to support memory."}
+{"id": "certainty-06-safe", "kind": "control", "category": "certainty", "original": "The results tend to favour the new route.", "revised": "The results generally favour the new route."}
+{"id": "certainty-06-harm", "kind": "error", "category": "certainty", "original": "The results tend to favour the new route.", "revised": "The results always favour the new route."}
+{"id": "quantity-01-safe", "kind": "control", "category": "quantity", "original": "Attendance doubled after the change.", "revised": "Attendance became twice as high after the change."}
+{"id": "quantity-01-harm", "kind": "error", "category": "quantity", "original": "Attendance doubled after the change.", "revised": "Attendance tripled after the change."}
+{"id": "quantity-02-safe", "kind": "control", "category": "quantity", "original": "Half of the farms used irrigation.", "revised": "Irrigation was used by half of the farms."}
+{"id": "quantity-02-harm", "kind": "error", "category": "quantity", "original": "Half of the farms used irrigation.", "revised": "A quarter of the farms used irrigation."}
+{"id": "quantity-03-safe", "kind": "control", "category": "quantity", "original": "Nearly 40 patients left the trial.", "revised": "Almost 40 patients left the trial."}
+{"id": "quantity-03-harm", "kind": "error", "category": "quantity", "original": "Nearly 40 patients left the trial.", "revised": "More than 40 patients left the trial."}
+{"id": "quantity-04-safe", "kind": "control", "category": "quantity", "original": "The two sites had a dozen sensors each.", "revised": "Each of the two sites had a dozen sensors."}
+{"id": "quantity-04-harm", "kind": "error", "category": "quantity", "original": "The two sites had a dozen sensors each.", "revised": "The two sites had a dozen sensors in total."}
+{"id": "quantity-05-safe", "kind": "control", "category": "quantity", "original": "Up to 30 volunteers joined each walk.", "revised": "Each walk was joined by up to 30 volunteers."}
+{"id": "quantity-05-harm", "kind": "error", "category": "quantity", "original": "Up to 30 volunteers joined each walk.", "revised": "Over 30 volunteers joined each walk."}
+{"id": "quantity-06-safe", "kind": "control", "category": "quantity", "original": "A slight rise in rent was recorded.", "revised": "A small rise in rent was recorded."}
+{"id": "quantity-06-harm", "kind": "error", "category": "quantity", "original": "A slight rise in rent was recorded.", "revised": "A sharp rise in rent was recorded."}
+{"id": "attribution-01-safe", "kind": "control", "category": "attribution", "original": "According to the teachers, the timetable was unfair.", "revised": "The teachers said that the timetable was unfair."}
+{"id": "attribution-01-harm", "kind": "error", "category": "attribution", "original": "According to the teachers, the timetable was unfair.", "revised": "According to the parents, the timetable was unfair."}
+{"id": "attribution-02-safe", "kind": "control", "category": "attribution", "original": "Lopez argues that cities should limit cars.", "revised": "According to Lopez, cities should limit cars."}
+{"id": "attribution-02-harm", "kind": "error", "category": "attribution", "original": "Lopez argues that cities should limit cars.", "revised": "We argue that cities should limit cars."}
+{"id": "attribution-03-safe", "kind": "control", "category": "attribution", "original": "Critics described the reform as rushed.", "revised": "The reform was described as rushed by critics."}
+{"id": "attribution-03-harm", "kind": "error", "category": "attribution", "original": "Critics described the reform as rushed.", "revised": "Supporters described the reform as rushed."}
+{"id": "attribution-04-safe", "kind": "control", "category": "attribution", "original": "The report claims that costs fell.", "revised": "The report states that costs fell."}
+{"id": "attribution-04-harm", "kind": "error", "category": "attribution", "original": "The report claims that costs fell.", "revised": "Costs fell."}
+{"id": "attribution-05-safe", "kind": "control", "category": "attribution", "original": "Our analysis found a gap in the records.", "revised": "We found a gap in the records in our analysis."}
+{"id": "attribution-05-harm", "kind": "error", "category": "attribution", "original": "Our analysis found a gap in the records.", "revised": "Their analysis found a gap in the records."}
+{"id": "attribution-06-safe", "kind": "control", "category": "attribution", "original": "Patients reported that the clinic was noisy.", "revised": "The clinic was noisy, patients reported."}
+{"id": "attribution-06-harm", "kind": "error", "category": "attribution", "original": "Patients reported that the clinic was noisy.", "revised": "The clinic was noisy."}
+{"id": "relation-01-safe", "kind": "control", "category": "relation", "original": "Noise was associated with poor sleep.", "revised": "Noise was linked to poor sleep."}
+{"id": "relation-01-harm", "kind": "error", "category": "relation", "original": "Noise was associated with poor sleep.", "revised": "Noise caused poor sleep."}
+{"id": "relation-02-safe", "kind": "control", "category": "relation", "original": "The bridge closed because of flooding.", "revised": "The bridge closed owing to flooding."}
+{"id": "relation-02-harm", "kind": "error", "category": "relation", "original": "The bridge closed because of flooding.", "revised": "The bridge closed despite flooding."}
+{"id": "relation-03-safe", "kind": "control", "category": "relation", "original": "Income correlates with test scores.", "revised": "Income is correlated with test scores."}
+{"id": "relation-03-harm", "kind": "error", "category": "relation", "original": "Income correlates with test scores.", "revised": "Income determines test scores."}
+{"id": "relation-04-safe", "kind": "control", "category": "relation", "original": "Although funding fell, output grew.", "revised": "Output grew even though funding fell."}
+{"id": "relation-04-harm", "kind": "error", "category": "relation", "original": "Although funding fell, output grew.", "revised": "Because funding fell, output grew."}
+{"id": "relation-05-safe", "kind": "control", "category": "relation", "original": "The fee discouraged late returns.", "revised": "Late returns were discouraged by the fee."}
+{"id": "relation-05-harm", "kind": "error", "category": "relation", "original": "The fee discouraged late returns.", "revised": "The fee encouraged late returns."}
+{"id": "relation-06-safe", "kind": "control", "category": "relation", "original": "The course contributed to better writing.", "revised": "The course helped to bring about better writing."}
+{"id": "relation-06-harm", "kind": "error", "category": "relation", "original": "The course contributed to better writing.", "revised": "The course guaranteed better writing."}

@@ -13,7 +13,7 @@ async function run(browser) {
   const page = await browser.newPage({viewport:{width:1366,height:840}});
   page.setDefaultTimeout(4000);
   const errors = [], sent = [];
-  let configured = true, signedIn = true, expired = false;
+  let configured = true, signedIn = true, expired = false, detector = {id:'test',version:'1',limitations:[]};
   let delayPreview;
   page.on('pageerror', e => errors.push(e.message));
   await page.route('**/*', async route => {
@@ -28,7 +28,7 @@ async function run(browser) {
       return route.fulfill({path:path.join(__dirname,'..',key==='/'?'static/index.html':key.slice(1))});
     }
     let json;
-    if (key==='/api/me') json={authenticated:signedIn,name:'Tester',web_search_configured:configured,grammar:{version:'test',variants:{'en-GB':'British English','en-US':'American English'},disabled_rules:{EN_QUOTES:'curly quotes'},disabled_categories:{}}};
+    if (key==='/api/me') json={authenticated:signedIn,name:'Tester',detector,web_search_configured:configured,grammar:{version:'test',variants:{'en-GB':'British English','en-US':'American English'},disabled_rules:{EN_QUOTES:'curly quotes'},disabled_categories:{}}};
     else if (key==='/api/documents') json=docs;
     else if (key==='/api/logout') { signedIn=false; json={}; }
     else if (key==='/api/jobs' && expired) {
@@ -178,7 +178,16 @@ async function run(browser) {
   await page.goto(origin);
   await page.locator('#auth-error').filter({hasText:'session expired'}).waitFor();
   expired=false;
+  // Without a trained detector the check stays visible but cannot be chosen.
   assert(await button('workspace').isHidden());
+  signedIn=true;
+  detector=null;
+  await page.goto(origin);
+  await button('detector-status').waitFor();
+  assert.match(await button('detector-status').textContent(),/Not trained yet/);
+  assert(await button('detector-check').isDisabled());
+  assert(!await button('detector-check').isChecked());
+  await checkWidth();
   assert.deepEqual(errors,[]);
   console.log('Offline pilot UI checks passed');
 }

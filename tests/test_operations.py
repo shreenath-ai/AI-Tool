@@ -71,3 +71,81 @@ def test_dangerous_host_rejected(client):
 
 def test_request_size_checked_before_parsing(client):
     assert client.post('/api/login',content=b'',headers={'Content-Length':str(20*1024*1024)}).status_code==413
+
+def add_student(owner, name='student'):
+    from fastapi.testclient import TestClient
+    from writinglab.main import app
+    code = owner.post('/api/invites').json()['invite']
+    student = TestClient(app, headers={'Origin': 'http://testserver'})
+    student.headers['X-CSRF-Token'] = student.post('/api/register', json={'name': name, 'password': 'synthetic-student-pass', 'invite': code}).json()['csrf']
+    return student
+
+def test_deleted_account_is_gone_and_stays_gone_after_a_restore(owner, isolated, monkeypatch):
+    from writinglab import maintenance
+    monkeypatch.setattr(maintenance, 'DATA', isolated)
+    student = add_student(owner)
+    version = student.post('/api/documents', files={'file': ('a.txt', b'Made up text')}).json()['version_id']
+    folder = maintenance.backup()
+    with pytest.raises(ValueError, match='owner'):
+        maintenance.delete_account('owner')
+    maintenance.delete_account('student')
+    assert student.get('/api/documents').status_code == 401
+    maintenance.restore(folder)
+    with db.connection() as con:
+        assert [r[0] for r in con.execute('SELECT name FROM users')] == ['owner']
+        for table in ('documents', 'jobs', 'sessions'):
+            assert con.execute(f'SELECT count(*) FROM {table}').fetchone()[0] == 0
+    assert not db.version_path(version).exists()
+
+def test_end_of_beta_keeps_only_the_owner(owner, isolated, monkeypatch):
+    from writinglab import maintenance
+    monkeypatch.setattr(maintenance, 'DATA', isolated)
+    add_student(owner, 'one'), add_student(owner, 'two')
+    assert maintenance.delete_students() == 2
+    assert owner.get('/api/documents').status_code == 200
+
+def test_password_reset_signs_the_student_out(owner):
+    from writinglab import maintenance
+    student = add_student(owner)
+    with pytest.raises(ValueError):
+        maintenance.reset_password('student', 'short')
+    maintenance.reset_password('student', 'another-synthetic-pass')
+    assert student.get('/api/documents').status_code == 401
+    assert student.post('/api/login', json={'name': 'student', 'password': 'synthetic-student-pass'}).status_code == 401
+    assert student.post('/api/login', json={'name': 'student', 'password': 'another-synthetic-pass'}).status_code == 200
+
+def test_backup_is_due_by_age_on_disk_and_failures_leave_no_copy(owner, isolated, monkeypatch):
+    import os
+    from writinglab import maintenance
+    monkeypatch.setattr(maintenance, 'DATA', isolated)
+    assert maintenance.backup_due()
+    folder = maintenance.backup()
+    assert not maintenance.backup_due()
+    os.utime(folder, (time.time()-90000, time.time()-90000))
+    assert maintenance.backup_due()
+    monkeypatch.setattr(maintenance.shutil, 'copytree', lambda *a, **k: (_ for _ in ()).throw(OSError('disk full')))
+    monkeypatch.setattr(maintenance.time, 'strftime', lambda *a: 'failed-one')
+    with pytest.raises(OSError):
+        maintenance.backup()
+    assert not (isolated/'backups'/'failed-one').exists() and folder.exists()
+
+def test_maintenance_failure_does_not_stop_the_worker(owner, monkeypatch, capsys):
+    from writinglab import maintenance, worker
+    def broken():
+        raise PermissionError('student-file-name.docx')
+    ran = []
+    monkeypatch.setattr(maintenance, 'purge', broken)
+    monkeypatch.setattr(maintenance, 'backup_due', lambda: ran.append(1))
+    worker.maintain()
+    assert ran and 'student-file-name' not in capsys.readouterr().err
+
+def test_cancelled_job_does_not_return_to_the_line(owner):
+    document, version, job = insert_document()
+    with db.connection() as con:
+        con.execute("UPDATE jobs SET state='running',cancel=1,attempts=1,heartbeat=? WHERE id=?", (time.time()-400, job))
+    recover()
+    with db.connection() as con:
+        assert con.execute('SELECT state FROM jobs WHERE id=?', (job,)).fetchone()[0] == 'cancelled'
+
+def test_api_description_is_not_public(client):
+    assert {client.get(p).status_code for p in ('/docs', '/redoc', '/openapi.json')} == {404}
