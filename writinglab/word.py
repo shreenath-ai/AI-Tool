@@ -204,12 +204,17 @@ WORDS = re.compile(r"\s+|[^\W_]+(?:['’][^\W_]+)*|.", re.S)
 def small_changes(old, new):
     """The smallest word-level replacements that turn old into new: [(start, end, text)]. Any white space equals any other."""
     a, b = WORDS.findall(old), WORDS.findall(new)
-    key = lambda x: " " if x.isspace() else x
+    key = lambda x: " " if x.isspace() else x.casefold()
     at = [0]
     for word in a:
         at.append(at[-1] + len(word))
-    return [(at[i], at[j], "".join(b[k:l])) for tag, i, j, k, l in
-            difflib.SequenceMatcher(None, [key(x) for x in a], [key(x) for x in b], autojunk=False).get_opcodes() if tag != "equal"]
+    out = []
+    for tag, i, j, k, l in difflib.SequenceMatcher(None, [key(x) for x in a], [key(x) for x in b], autojunk=False).get_opcodes():
+        if tag != "equal":
+            out.append((at[i], at[j], "".join(b[k:l])))
+        else:  # the same word with another capital letter is changed in its own place, so it keeps its formatting
+            out += [(at[i + n], at[i + n + 1], b[k + n]) for n in range(j - i) if a[i + n] != b[k + n] and not a[i + n].isspace()]
+    return out
 
 
 def change_item(item, changes):
@@ -326,8 +331,8 @@ def font_of(xml, item):
     first = next((p for p in item["pieces"] if p[3]), None)
     if not first:
         return ""
-    run_start = max(xml.rfind(b"r>", 0, first[1]), xml.rfind(b"r ", 0, first[1]))
-    chunk = xml[run_start:first[1]].decode("utf-8", "ignore")
+    runs = list(re.finditer(rb"<(?:\w+:)?r[ >]", xml[item["span"][0]:first[1]]))
+    chunk = xml[item["span"][0] + runs[-1].start():first[1]].decode("utf-8", "ignore") if runs else ""
     return "".join(m.group() for name in ("rFonts", "sz", "szCs") for m in [re.search(r"<(?:\w+:)?%s\b[^>]*/>" % name, chunk)] if m)
 
 

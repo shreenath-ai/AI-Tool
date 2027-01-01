@@ -223,6 +223,20 @@ def check(extraction, language="en-GB", url=None, reference_list_start=None):
             "reference_list_skipped": reference_list_start is not None}
 
 
+def adds_problems(original, changed, language):
+    """True when a suggested sentence has a grammar problem the original did not have. False when the checker is not running."""
+    def rules(text):
+        return sorted((m.get("rule") or {}).get("id", "") for m in ask(text, language).get("matches", []))
+    try:
+        before, after = rules(original), rules(changed)
+    except GrammarUnavailable:
+        return False
+    for rule in before:
+        if rule in after:
+            after.remove(rule)
+    return bool(after)
+
+
 def apply(text, issues, choices):
     """Apply the fixes the student accepted. choices: {issue id: chosen replacement}.
 

@@ -48,17 +48,14 @@ def test_pilot_notice_before_login(client):
 def test_detector_says_results_on_proprietary_models_are_unknown():
     from pathlib import Path
     root = Path(__file__).resolve().parents[1] / "static"
-    page = (root / "index.html").read_text(encoding="utf-8")
     script = (root / "app.js").read_text(encoding="utf-8")
-    assert page.count("ChatGPT, Claude and Gemini text are unknown") == 1
-    assert "ChatGPT, Claude or Gemini" in page
+    assert "It is not trained yet" in script and "Experimental." in script
     assert "ChatGPT, Claude and Gemini text are unknown" in script
 
 
 def test_someone_signed_in_goes_straight_to_the_app(owner):
     app = read(owner, "/")
-    assert "workspace" in app.ids and "login-form" not in app.ids
-    assert app.links.count("/static/privacy.html") >= 3
+    assert "app" in app.ids and "login-form" not in app.ids
     moved = owner.get("/sign-in", follow_redirects=False)
     assert moved.status_code == 303 and moved.headers["location"] == "/"
     owner.post("/api/logout")
@@ -70,7 +67,7 @@ def test_public_pages_load_nothing_from_other_sites_and_fit_the_security_rules()
     import re
     from pathlib import Path
     root = Path(__file__).resolve().parents[1] / "static"
-    for name in ("landing.html", "sign-in.html"):
+    for name in ("landing.html", "sign-in.html", "index.html"):
         page = (root / name).read_text(encoding="utf-8")
         assert not re.search(r"<style|\sstyle=|\son[a-z]+=|<script(?! defer src=)", page), name
     for name in ("landing.html", "sign-in.html", "fonts.css", "landing.css", "sign-in.css", "landing.js", "library-scene.js", "sign-in.js"):

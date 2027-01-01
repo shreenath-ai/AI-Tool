@@ -21,6 +21,8 @@ A free public version for international students writing in English, live from *
 - **Detector: student English for false alarms** (14 December): PERSUADE 2.0 essays (CC BY 4.0; 1,330 by English learners, 1,330 not) are sealed in the test set now, and writing from our own students will be collected with explicit, separate consent (at least 300 documents). Evaluation only, never training. See `docs/DETECTOR-PLAN.md`.
 - **Grammar checker ships before the beta** (18 December): added after an outside review rated it P1. LanguageTool (open source, LGPL-2.1) runs on our own server only; student text is never sent to the public LanguageTool service or any paid API. Fixes are applied only after the student accepts them and saves. See `docs/GRAMMAR.md`.
 
+- **Step-by-step flow** (founder, 1 January 2027): the approved screens are built, see `docs/FLOW.md`. Paste, Word or PDF; each step reads the newest saved version; Word files come back as the same file. Open: count a document once in the daily words (setting ready, off).
+
 ## Rules
 
 - Detector scores must never select, rank or tune rewrites.

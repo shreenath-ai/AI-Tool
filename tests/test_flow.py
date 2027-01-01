@@ -109,6 +109,18 @@ def test_word_edit_changes_only_the_chosen_words():
     assert zipfile.ZipFile(io.BytesIO(data)).read("word/media/picture.png") == b"\x89PNG not really"
 
 
+def test_word_edit_keeps_formatting_when_only_a_capital_changes():
+    data = docx(P(("", "It can be seen that "), ("<w:b/>", "timetables"), ("", " matter.")))
+    got = word.edit(data, {"paragraph 1": word.small_changes("It can be seen that timetables matter.", "Timetables matter.")})
+    assert '<w:b/></w:rPr><w:t xml:space="preserve">Timetables</w:t>' in document_xml(got)
+
+
+def test_new_reference_takes_the_font_of_the_list():
+    font = '<w:rFonts w:ascii="Georgia"/><w:b/><w:sz w:val="22"/>'
+    got = word.edit(docx(P(("", "References")) + P((font, "Adams, A. (2018). Buses."))), {}, [{"after": "paragraph 2", "like": "paragraph 2", "text": "Hart, J. (2021). Getting there.", "italic": "Getting there"}])
+    assert document_xml(got).count('<w:rFonts w:ascii="Georgia"/>') == 4 and document_xml(got).count("<w:b/>") == 1
+
+
 def test_word_edit_matches_plain_editing_everywhere():
     """Replace, delete and insert at every word of every paragraph; the file must always read back as expected."""
     before = extract(ESSAY, "a.docx")
@@ -154,7 +166,7 @@ def test_sentences_are_not_cut_at_abbreviations():
     assert [text[a:b] for a, b in phrases.sentences(text)] == ["Smith et al. (2020) found a 3.5% rise, e.g. in Leeds.", "“It works,” said J. Hart (p. 4).", "See Fig. 2.", "Does it?", "Yes!"]
 
 
-@pytest.mark.parametrize("text", ["Furthermore, costs rose in 2019.", "The results were significant (p < .05).", "Students walked to campus every day.",
+@pytest.mark.parametrize("text", ["Furthermore, costs rose in 2019.", "Distributionally robust models are robust here.", "Buses play an important role in a town.", "The results were significant (p < .05).", "Students walked to campus every day.",
                                   "The author calls it “a rich tapestry of voices” in chapter two.", "This study used a robust regression model."])
 def test_ordinary_sentences_are_not_pointed_at(text):
     assert phrases.stock_phrases(text) == []
@@ -162,14 +174,20 @@ def test_ordinary_sentences_are_not_pointed_at(text):
 
 @pytest.mark.parametrize("old, new", [
     ("It is important to note that transport plays a crucial role in student life.", "Transport is important in student life."),
+    ("Plugs may play a crucial role in this.", "Plugs may be important in this."),
+    ("Buses play a crucial role in this.", "Buses are important in this."),
+    ("However, it should be noted that the sample was small.", "However, the sample was small."),
+    ("We hope to shed light on this.", "We hope to help explain this."),
+    ("It is of paramount importance and, moreover, of value.", "It is of great importance and, also, of value."),
+    ("A more holistic approach is needed.", None),
     ("This essay delves into the causes of inflation.", "This essay examines the causes of inflation."),
-    ("A multifaceted and holistic approach may help.", None),
+    ("A multifaceted and holistic approach may help.", "A complex and broad approach may help."),
     ("In conclusion, it can be seen that timetables matter as much as fares.", "Timetables matter as much as fares."),
     ("This is an intricate interplay of an hour and a European law.", "This is a complex relationship of an hour and a European law."),
 ])
 def test_plain_words(old, new):
     assert phrases.stock_phrases(old)
-    assert phrases.plain_words(old) == new or new is None
+    assert phrases.plain_words(old) == new
 
 
 def test_citations_use_only_what_was_typed():

@@ -6,17 +6,31 @@ const path = require('node:path');
 const origin = 'http://127.0.0.1:18765';
 // The same rules the server sends, so a blocked style, font or script fails here too.
 const csp = /"Content-Security-Policy"\] = "([^"]+)"/.exec(require('node:fs').readFileSync(path.join(__dirname,'../writinglab/main.py'),'utf8'))[1];
-const text = 'The sample contained two groups. Researchers compared both results after the survey.';
-const docs = ['A','B'].map(id => ({
-  id, created:1700000000, title:'Sample draft '+id, versions:[{id, reviewed:true}]
-}));
+const ID = 'a'.repeat(32);
+const text = 'My essay 😀\n\nStudents copied these words from a source <b>here</b>. It is important to note that buses matter a lot. There is few evidence.\n\nReferences\n\nAdams, A. (2018). Buses.';
+const points = [...text]; // the server counts characters, not 16-bit units
+const where = part => { const i = text.indexOf(part), start = [...text.slice(0, i)].length; return { start, end: start + [...part].length, original: part }; };
+const blocks = text.split('\n\n').map((t, i) => { const w = where(t); return { kind: 'prose', start: w.start, end: w.end, heading: i === 0 || t === 'References' }; });
+const details = { author: 'Hart, J.', year: '2021', title: 'Getting there', page: '4' };
+
+/* A small stand-in for the server: one document with one thing to look at in every step. */
+function flow(state) {
+  const step = (k, job, items, more) => state.done[k] ? { state: 'done', used: state.done[k].used, total: items.length, share: 40, skipped: false } : state.started[k] ? { state: 'review', job, items, ...more } : { state: 'new' };
+  const cite = state.details ? { needs: null, to: '“Students copied these words from a source <b>here</b>” (Hart, 2021, p. 4).', reference: true } : { needs: 'source', to: null, reference: null };
+  return { id: ID, title: 'essay <i>.docx', delete_on: 1700600000, version: 'v' + state.version, versions: state.version, reviewed: state.reviewed, word_file: true, reading: { state: 'succeeded' },
+    text, blocks, words: 30, warnings: ['Pictures and drawings are not read.'], sources: state.sources.map(name => ({ id: 's1', name, state: 'ready', details: state.details })),
+    steps: { sim: step('sim', 'j1', [{ id: 's1', ...where('Students copied these words from a source <b>here</b>.'), kind: 'quote', source: 's1', source_name: state.sources[0], source_excerpt: 'copied <script>alert(1)</script> words', also: [], words: 12, long: false, ...cite }], { share: 40, checked_sources: 1, unread: 0 }),
+      hum: step('hum', 'j2', [{ id: 'h1', ...where('It is important to note that buses matter a lot.'), to: 'Buses matter a lot.', reason: '“It is important to note that” is a stock phrase.', changes: [{ action: 'removed', category: 'qualifiers', value: 'note', count: 1 }] }]),
+      gram: step('gram', 'j3', [{ id: 'g1', ...where('few'), message: 'Use “little”.', kind: 'grammar', replacements: ['little', 'less'], to: 'little' }]) },
+    ...(state.final ? { final: { state: 'succeeded', share: 0 } } : {}) };
+}
 
 async function run(browser) {
   const page = await browser.newPage({viewport:{width:1366,height:840}});
   page.setDefaultTimeout(4000);
   const errors = [], sent = [];
-  let configured = true, signedIn = true, expired = false, setup = false, detector = {id:'test',version:'1',limitations:[]};
-  let delayPreview;
+  let signedIn = true, expired = false, setup = false, profile = null, documents = [];
+  const state = {version:1, reviewed:false, sources:[], details:null, started:{}, done:{}, final:false};
   page.on('pageerror', e => errors.push(e.message));
   page.on('console', m => { if (/Content Security Policy/i.test(m.text())) errors.push(m.text()); });
   await page.route('**/*', async route => {
@@ -28,42 +42,32 @@ async function run(browser) {
     }
     const key = url.pathname;
     const pages = {'/':signedIn?'static/index.html':'static/landing.html','/sign-in':'static/sign-in.html'};
-    if (pages[key] || /^\/static\/[a-z/-]+\.(css|js|html|woff2)$/.test(key)) {
+    if (pages[key] || /^\/static\/[a-z/-]+\.(css|js|html|woff2|svg)$/.test(key)) {
       return route.fulfill({path:path.join(__dirname,'..',pages[key]||key.slice(1)),headers:{'Content-Security-Policy':csp}});
     }
     let json;
-    if (key==='/api/me') json={authenticated:signedIn,setup_required:setup,name:'Tester',detector,web_search_configured:configured,grammar:{version:'test',variants:{'en-GB':'British English','en-US':'American English'},disabled_rules:{EN_QUOTES:'curly quotes'},disabled_categories:{}}};
-    else if (key==='/api/documents') json=docs;
+    const post = req.method()==='POST', body = post && /json/.test(req.headers()['content-type']||'') ? req.postDataJSON() : null;
+    if (key==='/api/me') json={authenticated:signedIn,setup_required:setup,name:'Tester',csrf:'test',profile,daily_words:5000,words_left:4200};
+    else if (key==='/api/profile') { profile=req.postDataJSON(); json=profile; sent.push({key,...profile}); }
+    else if (key==='/api/documents' && expired) { signedIn=false; return route.fulfill({status:401,json:{detail:'AUTH_REQUIRED: Sign in to continue.'}}); }
+    else if (key==='/api/documents' && post) {
+      const form=req.postData(); sent.push({key,form});
+      if (form.includes('source_for')) state.sources=['hart <2021>.pdf']; else documents=[{id:ID,title:'essay',next:'read',delete_on:1700600000,versions:[]}];
+      json={document_id:ID,version_id:'v1',job_id:'j0'};
+    }
+    else if (key==='/api/documents') json=documents;
+    else if (key==='/api/documents/'+ID && req.method()==='DELETE') { documents=[]; sent.push({key,method:'DELETE'}); json={ok:true}; }
+    else if (key==='/api/versions/v1/confirm') { state.reviewed=true; sent.push({key,...body}); json={ok:true}; }
+    else if (key==='/api/flow/'+ID) json=flow(state);
+    else if (key==='/api/flow/'+ID+'/details') { state.details=body; sent.push({key,...body}); json={ok:true}; }
+    else if (key.endsWith('/start')) { const k=key.split('/')[4]; if (k==='final') state.final=true; else state.started[k]=true; sent.push({key:'start '+k}); json={job_id:'j'}; }
+    else if (key.endsWith('/save')) { const k=key.split('/')[4]; sent.push({key:'save '+k,...body}); const used=Object.keys(body.choices).length; state.done[k]={used}; if (used) state.version++; json={version:'v',used}; }
     else if (key==='/api/logout') { signedIn=false; json={}; }
     else if (['/api/login','/api/register','/api/setup'].includes(key)) {
       const body=req.postDataJSON(); sent.push({key,...body});
       if (body.password!=='right-test-password') return route.fulfill({status:401,json:{detail:'Invalid name or password.'}});
       signedIn=true; json={ok:true,csrf:'test'};
     }
-    else if (key==='/api/jobs' && expired) {
-      signedIn=false;
-      return route.fulfill({status:401,json:{detail:'AUTH_REQUIRED: Sign in to continue.'}});
-    }
-    else if (key==='/api/jobs') json=[{kind:'rewrite',state:'succeeded',id:'review',created:1700000000},{kind:'grammar',state:'succeeded',id:'grammar1',version:'B',created:1700000001}];
-    else if (key==='/api/jobs/grammar1') json={kind:'grammar',version:'B',config:{language:'en-US'},result:{version_id:'B',checked_words:13,variant_label:'American English',issues:[
-      {id:'g1',start:11,end:20,original:'contained',message:'Use the present tense here?',kind:'grammar',replacements:['contains']},
-      {id:'g2',start:11,end:24,original:'contained two',message:'Overlapping problem.',kind:'style',replacements:['had two']},
-      {id:'g3',start:33,end:44,original:'Researchers',message:'Possible spelling mistake.',kind:'spelling',replacements:['Researcher']}]}};
-    else if (key==='/api/grammar') { sent.push(req.postDataJSON()); json={job_id:'grammar2'}; }
-    else if (key==='/api/grammar/grammar1/accept') { sent.push(req.postDataJSON()); json={version_id:'A'}; }
-    else if (key==='/api/jobs/review') json={kind:'rewrite',version:'A',config:{start:0,end:text.length,protected:['two groups']},result:{
-      original:text, revised:'The sample contained three groups.', diff:[],
-      preservation:{changes:[{action:'removed',category:'written_numbers',value:'two',count:1}]}
-    }};
-    else if (key.endsWith('/passages')) json=[{text,words:13,location:'Line 1',start:0,end:text.length}];
-    else if (key.endsWith('/search-preview')) {
-      if (delayPreview) await delayPreview;
-      json={queries:['Sample excerpt']};
-    } else if (key.startsWith('/api/versions/')) json={
-      document:key.slice(-1),title:'Draft '+key.slice(-1),filename:'sample.txt',reviewed:true,
-      extraction:{text,word_count:13,warnings:[],blocks:[{kind:'prose',location:'Line 1',start:0,end:text.length}]}
-    };
-    else if (key==='/api/analyses') { sent.push(req.postDataJSON()); json={job_id:'123'}; }
     else { errors.push(key); return route.abort(); }
     return route.fulfill({json});
   });
@@ -72,108 +76,110 @@ async function run(browser) {
   async function checkWidth() {
     assert(await page.evaluate(()=>document.documentElement.scrollWidth <= innerWidth+1), page.url());
   }
-  await page.goto(origin);
-  await button('document-meta').locator('button').waitFor();
-  await checkWidth();
-  if (process.env.PREVIEW) await page.screenshot({path:'runtime/desktop.png'});
-  await click('search-preview');
-  await click('search-consent');
-  await button('search-queries').fill('Edited excerpt');
-  assert(!await button('search-consent').isChecked());
-  await click('search-consent');
-  const analysis=page.waitForResponse(r=>r.url().endsWith('/api/analyses'));
-  await click('run-analysis');
-  await analysis;
-  assert.deepEqual(sent[0].search_queries,['Edited excerpt']);
-  assert.equal(sent[0].search_consent,true);
-  // The approval covers one analysis: the excerpts close and the page says they were used.
-  await page.waitForFunction(()=>!document.getElementById('run-analysis').disabled);
-  assert(await button('search-box').isHidden());
-  assert.match(await button('search-status').textContent(),/sent with that analysis only/);
-  assert.match(await button('analysis-help').textContent(),/Add a reference/);
-  await button('source-urls').fill('https://example.org/');
-  assert.equal(await button('analysis-help').textContent(),'Ready to run.');
-  await click('search-preview');
-  await click('search-consent');
-  await click('similarity-check');
-  await click('run-analysis');
-  await page.waitForFunction(()=>!document.getElementById('run-analysis').disabled);
-  assert.deepEqual(sent[1],{version_id:'A',detector:true,similarity:false,reference_ids:[],urls:[],search_queries:[],search_consent:false});
-  await click('similarity-check');
-  let release;
-  delayPreview=new Promise(resolve=>{release=resolve;});
-  const pending=page.waitForRequest(r=>r.url().endsWith('/search-preview'));
-  await click('search-preview');
-  await pending;
-  await page.getByText('Sample draft B',{exact:true}).click();
-  await page.getByText('Draft B',{exact:true}).waitFor();
-  const response=page.waitForResponse(r=>r.url().endsWith('/search-preview'));
-  release();
-  await response;
-  await page.waitForLoadState('networkidle');
-  assert(await button('search-box').isHidden());
-  assert.equal(await button('source-urls').inputValue(),'');
-  await page.locator('[data-tab=activity]').click();
-  await page.getByText('View result',{exact:true}).first().click();
-  await button('revision-content').waitFor();
-  assert.equal(await button('protected-items').inputValue(),'two groups');
-  assert(await button('accept-revision').isDisabled());
-  await click('reviewed-revision');
-  assert(await button('accept-revision').isDisabled());
-  await click('acknowledge-changes');
-  assert(await button('accept-revision').isEnabled());
-  // Opening a document must not discard the candidate under review or its protected phrases.
-  await page.locator('[data-tab=analyse]').click();
-  await page.getByText('Sample draft A',{exact:true}).click();
-  await page.getByText('Draft A',{exact:true}).waitFor();
-  await page.waitForLoadState('networkidle');
-  await page.locator('[data-tab=rewrite]').click();
-  assert(await button('revision-content').isVisible());
-  assert.equal(await button('protected-items').inputValue(),'two groups');
-  // Grammar: suggestions change nothing until the student accepts one, ticks the box and saves.
-  await page.locator('[data-tab=activity]').click();
-  await page.getByText('View result',{exact:true}).nth(1).click();
-  await button('grammar-card-g1').waitFor();
-  assert(await button('grammar-tab').isVisible());
-  assert.equal(await button('grammar-language').inputValue(),'en-US');
-  assert.equal(await button('grammar-count').textContent(),'3');
-  assert(await button('save-grammar').isDisabled());
-  const before=sent.length;
-  await button('grammar-card-g1').getByRole('button',{name:'Use “contains”'}).click();
-  assert.equal(await button('grammar-text').locator('ins').textContent(),'contains');
-  assert(await button('grammar-card-g2').getByRole('button',{name:'Use “had two”'}).isDisabled());
-  assert.equal(sent.length,before);
-  assert(await button('save-grammar').isDisabled());
-  await button('grammar-card-g3').getByRole('button',{name:'Ignore'}).click();
-  assert(await button('grammar-card-g3').count()===0);
-  await click('grammar-reviewed');
-  assert(await button('save-grammar').isEnabled());
-  const saved=page.waitForResponse(r=>r.url().endsWith('/api/grammar/grammar1/accept'));
-  await click('save-grammar');
-  await saved;
-  assert.deepEqual(sent[before],{reviewed:true,fixes:{g1:'contains'}});
-  await page.locator('[data-tab=grammar]').click();
-  await button('grammar-document').selectOption('B');
-  const queued=page.waitForResponse(r=>r.url().endsWith('/api/grammar'));
-  await click('run-grammar');
-  await queued;
-  assert.deepEqual(sent[before+1],{version_id:'B',language:'en-US'});
-  for(const width of [320,390,820,1280]){
-    await page.setViewportSize({width,height:820});
-    for(const tab of ['grammar','rewrite','activity','analyse']){
-      await page.locator('[data-tab='+tab+']').click();
+  const act = d => page.locator(`.slip [data-do="${d}"]`).first().click();
+  const last = () => sent.at(-1);
+  async function everyWidth(name) {
+    for (const width of [320,390,820,1366]) {
+      await page.setViewportSize({width,height:width<821?740:840});
       await checkWidth();
+      if (process.env.PREVIEW) { await page.waitForTimeout(250); await page.screenshot({path:`${process.env.PREVIEW}/${name}-${width}.png`}); }
     }
   }
-  configured=false;
-  await page.setViewportSize({width:390,height:844});
+  await page.goto(origin);
+  // First visit: a short profile.
+  await page.getByText('Set up your profile').waitFor();
+  await everyWidth('welcome');
+  await page.fill('#pn','Mira');
+  await page.getByText('Harvard').click();
+  await page.getByRole('button',{name:'Continue'}).click();
+  await page.getByText('Check your document').waitFor();
+  assert.equal(last().style,'Harvard');
+  await everyWidth('home');
+  // Paste or upload; only Word and PDF files are taken.
+  await page.setInputFiles('#file',{name:'notes.txt',mimeType:'text/plain',buffer:Buffer.from('x')});
+  await page.getByText('Choose a Word (.docx) or PDF file.').waitFor();
+  const before=sent.length;
+  await page.fill('#pt','word '.repeat(5001));
+  await page.getByText('5,001 of 5,000 words. Please shorten it.').waitFor();
+  await page.getByRole('button',{name:'Check this text'}).click({force:true});
+  assert.equal(sent.length,before);
+  await page.fill('#pt','My essay\nSome words.');
+  await page.getByRole('button',{name:'Check this text'}).click();
+  // The extracted text must be confirmed before anything runs.
+  await page.getByText('Is this your text?').waitFor();
+  assert(last().form.includes('My essay'));
+  await page.getByText('Pictures and drawings are not read.').waitFor();
+  await everyWidth('read');
+  await page.getByRole('button',{name:'Start the check'}).click({force:true});
+  assert(!state.reviewed);
+  await page.setInputFiles('#srcfile',{name:'hart.pdf',mimeType:'application/pdf',buffer:Buffer.from('%PDF')});
+  await page.getByText('hart <2021>.pdf').waitFor();
+  await page.check('#ok');
+  await page.getByRole('button',{name:'Start the check'}).click();
+  // Similarity: the citation is built only from typed details, and nothing is saved before the tick.
+  await page.locator('.score').waitFor();
+  assert.match(await page.locator('.score').textContent(),/^40%/);
+  await everyWidth('sim');
+  const fields=page.locator('[data-in=det]');
+  for (const [i,v] of Object.values(details).entries()) await fields.nth(i).fill(v);
+  await act('details');
+  await page.locator('.slip blockquote').getByText('(Hart, 2021, p. 4)').waitFor();
+  await everyWidth('cite');
+  await act('use');
+  assert.match(await page.locator('.score').textContent(),/^0%/);
+  assert.equal(await page.locator('.essay .ink').textContent(),'“Students copied these words from a source <b>here</b>” (Hart, 2021, p. 4).');
+  assert(await page.locator('.slip [data-do=save]').isDisabled());
+  assert(!sent.some(x=>String(x.key).startsWith('save')));
+  // Another tool first reminds the student to save.
+  await page.locator('[data-do="tab:gram"]').click();
+  await page.getByText('Save your other changes first').waitFor();
+  await page.locator('.th [data-do="tab:sim"]').click();
+  // A choice can be taken back.
+  await page.locator('.essay .ink').click();
+  await act('use');
+  await page.check('[data-in=tick]');
+  await act('save');
+  assert.deepEqual(sent.find(x=>x.key==='save sim'),{key:'save sim',reviewed:true,version_id:'v1',choices:{s1:{}}});
+  // Humanizer: a warning, and the student's own sentence.
+  await page.getByText('This sentence might sound like AI').waitFor();
+  await page.getByText('Check the meaning.').waitFor();
+  assert.equal(await page.locator('.essay .now').textContent(),'It is important to note that buses matter a lot.');
+  await everyWidth('hum');
+  await act('edit:1');
+  await page.locator('[data-in=own]').fill('Buses <matter>.');
+  await act('own');
+  // Choices survive a reload in the same tab.
   await page.reload();
-  await button('document-meta').locator('button').waitFor();
-  assert(await button('search-preview').isDisabled());
-  await click('upload-open');
-  assert(await page.locator('#upload-dialog .privacy-link').isVisible());
-  await click('upload-close');
-  await click('mobile-logout');
+  await page.locator('.essay .ink').filter({hasText:'Buses <matter>.'}).waitFor();
+  await page.check('[data-in=tick]');
+  await act('save');
+  await page.getByText('1 possible mistake').waitFor();
+  assert.deepEqual(sent.find(x=>x.key==='save hum').choices,{h1:{own:'Buses <matter>.'}});
+  await everyWidth('gram');
+  await act('pick:1');
+  await act('use');
+  await page.check('[data-in=tick]');
+  await act('save');
+  await page.getByText('The AI detector is off for now').waitFor();
+  assert.deepEqual(sent.find(x=>x.key==='save gram').choices,{g1:{pick:'less'}});
+  await act('example');
+  await page.getByText('This is not a result for your text.').waitFor();
+  await everyWidth('ai');
+  await act('tab:fin');
+  await page.getByText('Your document is ready').waitFor();
+  await page.getByText('40%, now 0%').waitFor();
+  assert.equal(await page.getByText('Download Word').getAttribute('href'),`/api/documents/${ID}/word`);
+  await everyWidth('download');
+  assert.equal(await page.locator('.wk script, .essay b, .tt i').count(),0); // text from files is never run as code
+  await page.locator('.me').click();
+  await page.getByText('What we keep').waitFor();
+  await everyWidth('profile');
+  await page.getByText('Delete now').click();
+  assert.equal(documents.length,1);
+  await page.getByText('Tap again to delete').click();
+  await page.getByText('You have no documents here.').waitFor();
+  await page.setViewportSize({width:390,height:844});
+  await page.locator('#out').click();
   // Signing out shows the landing page; its buttons open the sign-in page, then the app.
   await button('story').waitFor();
   await page.getByRole('heading',{name:'Check your draft before you submit'}).waitFor();
@@ -212,7 +218,7 @@ async function run(browser) {
   assert.equal(await button('password').inputValue(),'');
   await button('password').fill('right-test-password');
   await click('login-button');
-  await button('workspace').waitFor();
+  await page.getByText('Check your document').waitFor();
   assert.deepEqual(sent.at(-1),{key:'/api/login',name:'tester',password:'right-test-password'});
   // Anyone can join: no invitation code. With motion on, the page opens into the app.
   signedIn=false;
@@ -223,7 +229,7 @@ async function run(browser) {
   await button('account-name').fill('newcomer');
   await button('password').fill('right-test-password');
   await click('login-button');
-  await button('workspace').waitFor();
+  await page.getByText('Check your document').waitFor();
   assert.deepEqual(sent.at(-1),{key:'/api/register',name:'newcomer',password:'right-test-password'});
   // A new installation asks for the owner account and offers no way to switch.
   signedIn=false; setup=true;
@@ -233,30 +239,19 @@ async function run(browser) {
   await button('account-name').fill('owner');
   await button('password').fill('right-test-password');
   await click('login-button');
-  await button('workspace').waitFor();
+  await page.getByText('Check your document').waitFor();
   assert.equal(sent.at(-1).key,'/api/setup');
   setup=false;
   await page.setViewportSize({width:390,height:844});
   await page.goto(origin+'/static/privacy.html');
   await page.getByRole('heading',{name:'Privacy and your documents'}).waitFor();
   await checkWidth();
-  if(process.env.PREVIEW)await page.screenshot({path:'runtime/mobile.png'});
   // An expired session clears the page and then explains why.
   signedIn=true;
   expired=true;
   await page.goto(origin);
   await page.locator('#auth-error').filter({hasText:'session expired'}).waitFor();
   expired=false;
-  // Without a trained detector the check stays visible but cannot be chosen.
-  assert.equal(await button('workspace').count(),0);
-  signedIn=true;
-  detector=null;
-  await page.goto(origin);
-  await button('detector-status').waitFor();
-  assert.match(await button('detector-status').textContent(),/Not trained yet/);
-  assert(await button('detector-check').isDisabled());
-  assert(!await button('detector-check').isChecked());
-  await checkWidth();
   assert.deepEqual(errors,[]);
   console.log('Offline pilot UI checks passed');
 }

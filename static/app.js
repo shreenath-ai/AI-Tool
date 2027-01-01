@@ -1,357 +1,382 @@
+/* The app: one document moves through similarity, humanizer, grammar, AI detector and download.
+   Nothing is saved until the student has looked at the changes and pressed Save. All text from documents goes through esc(). */
 'use strict';
-const $ = id => document.getElementById(id);
-const state = {me:null, docs:[], version:null, detail:null, jobs:[], result:null, revision:null, revisionJob:null, passages:[], grammar:null, tab:'analyse'};
-function el(tag, text, cls) { const n=document.createElement(tag); if(text!==undefined)n.textContent=text; if(cls)n.className=cls; return n; }
-function clear(id){$(id).replaceChildren();}
-function notify(message){$('toast').textContent=message;$('toast').hidden=false;clearTimeout(notify.timer);notify.timer=setTimeout(()=>$('toast').hidden=true,7500);}
-async function api(path, options={}){
- const headers={...(options.headers||{})};
- if(options.body && !(options.body instanceof FormData)){headers['Content-Type']='application/json';options.body=JSON.stringify(options.body);}
- if(options.method && options.method!=='GET' && state.me?.csrf)headers['X-CSRF-Token']=state.me.csrf;
- const response=await fetch(path,{...options,headers});
- if(response.status===401 && state.me?.authenticated){
-   state.me.authenticated=false;
-   $('workspace').hidden=true;
-   document.querySelectorAll('dialog[open]').forEach(dialog=>dialog.close());
-   try{sessionStorage.setItem('wl-expired','1');}catch{}
-   location.replace('/sign-in');
-   throw new Error('Your session expired. Please sign in again.');
- }
- const body=await response.json();
- if(!response.ok){let detail=body.detail; if(Array.isArray(detail))detail=detail.map(x=>`${x.loc?.slice(-1)}: ${x.msg}`).join('; ');throw new Error(detail||`Request failed (${response.status})`);}
- return body;
-}
-function wrap(fn){return async event=>{try{await fn(event);}catch(error){notify(error.message);}};}
-function setTab(tab){state.tab=tab;for(const name of ['analyse','grammar','rewrite','activity'])$(name+'-tab').hidden=name!==tab;document.querySelectorAll('[data-tab]').forEach(n=>n.classList.toggle('active',n.dataset.tab===tab));const titles={analyse:['Analyse writing','Review your draft','Check the extracted text, then choose which analyses to run.'],grammar:['Grammar checker','Check grammar and spelling','Accept the suggestions you agree with, then save them as a new version.'],rewrite:['Humanizer','Revise a passage','Compare the suggestion with your draft before saving a new version.'],activity:['Activity & exports','Activity and exports','Review processing states, model versions, and downloadable evidence.']};$('page-crumb').textContent=titles[tab][0];$('page-title').textContent=titles[tab][1];$('page-description').textContent=titles[tab][2];}
-async function boot(){
- state.me=await api('/api/me');if(!state.me.authenticated){let expired=false;try{expired=sessionStorage.getItem('wl-expired')==='1';}catch{}location.replace(expired?'/sign-in':'/');return;}$('workspace').hidden=false;
- $('account-label').textContent=state.me.name;$('avatar').textContent=state.me.name[0].toUpperCase();
- renderModels(); grammarLanguages(); updateChecks(); await refreshDocuments();renderGrammar();await refreshJobs();
-}
-function renderModels(){clear('model-details');const d=state.me.detector;$('detector-check').disabled=!d;if(!d)$('detector-check').checked=false;$('detector-status').hidden=!!d;const r=state.me.rewriter;let p=el('p');p.append(el('strong','AI detector: '),el('span',d?`${d.id} · ${d.version} · local research only. No categorical flags. ${d.limitations.join(' ')}`:'Not trained yet. No invented scores are shown.'));$('model-details').append(p);p=el('p');p.append(el('strong','Rewriting model: '),el('span',r?`${r.repository} · ${r.file}. Download status is not a quality guarantee.`:'Not configured. Start local inference after setup.'));$('model-details').append(p);$('model-details').append(el('p',state.me.web_search_configured?'Web discovery: configured; outgoing excerpts require approval.':'Web discovery: no search key configured. Uploaded references and public source URLs remain available.'));const g=state.me.grammar;if(g){p=el('p');p.append(el('strong','Grammar checker: '),el('span','LanguageTool on our own server ('+g.version+'). Switched off because they suit academic writing badly: '+[...Object.entries(g.disabled_rules),...Object.entries(g.disabled_categories)].map(([k,v])=>k+' ('+v+')').join('; ')+'.'));$('model-details').append(p);}if(state.me.daily_words)$('model-details').append(el('p',`Daily limit: you can check up to ${state.me.daily_words.toLocaleString('en')} words in any 24 hours, across all tools. ${state.me.words_left.toLocaleString('en')} left when this page opened.`));$('model-details').append(el('p','The similarity checker finds exact and close matches. Recognised cited quotations and reference lists are reported separately. DOCX table cells are excluded from prose tools.'));
-}
-async function refreshDocuments(){
- state.docs=await api('/api/documents');clear('document-list');$('document-count').textContent=state.docs.length;
- for(const doc of state.docs){const b=el('button',undefined,'document-button');b.classList.toggle('selected',doc.versions.some(v=>v.id===state.version));b.append(el('strong',doc.title),el('small',`${doc.versions.length} version${doc.versions.length===1?'':'s'} · ${new Date(doc.created*1000).toLocaleDateString()}`));b.onclick=wrap(()=>selectVersion(doc.versions[0].id));$('document-list').append(b);}
- const selectedRefs=Array.from($('reference-select').selectedOptions).map(n=>n.value);clear('reference-select');
- const previousRewrite=$('rewrite-document').value;clear('rewrite-document');$('rewrite-document').append(new Option('Choose a confirmed version',''));const previousGrammar=$('grammar-document').value;clear('grammar-document');$('grammar-document').append(new Option('Choose a confirmed version',''));
- for(const doc of state.docs)for(const [i,v] of doc.versions.entries()){
-  if(v.reviewed){if(v.id!==state.version){const option=new Option(`${doc.title} · v${doc.versions.length-i}`,v.id);option.selected=selectedRefs.includes(v.id);$('reference-select').append(option);}$('rewrite-document').append(new Option(`${doc.title} · v${doc.versions.length-i}`,v.id));$('grammar-document').append(new Option(`${doc.title} · v${doc.versions.length-i}`,v.id));}
- }
- if(Array.from($('rewrite-document').options).some(o=>o.value===previousRewrite))$('rewrite-document').value=previousRewrite;if(Array.from($('grammar-document').options).some(o=>o.value===previousGrammar))$('grammar-document').value=previousGrammar;else if(previousGrammar){state.grammar=null;renderGrammar();}updateGrammarButton();
- if(!state.version && state.docs.length)await selectVersion(state.docs[0].versions[0].id);
-}
-let previewRequest = 0;
-let versionRequest = 0;
-let sending = false;
-let searchNote = '';
-function discardSearch() {
-  previewRequest++;
-  searchNote='';
-  $('search-queries').value='';
-  $('search-consent').checked=false;
-  $('search-box').hidden=true;
-  $('search-preview').setAttribute('aria-expanded','false');
-}
-function updateChecks() {
-  const sources=$('similarity-check').checked;
-  const ready=!!state.detail?.reviewed && !!state.detail.extraction;
-  $('source-settings').hidden=!sources;
-  $('search-preview').disabled=!ready || !sources || !state.me.web_search_configured;
-  $('search-status').textContent=!state.me.web_search_configured
-    ? 'Web search is off. You can compare uploaded references or public URLs.'
-    : ready ? searchNote || 'Optional. Nothing goes to Tavily without your approval.'
-            : 'Confirm the document to preview excerpts.';
-  const selected=sources || $('detector-check').checked;
-  const hasSource=$('reference-select').selectedOptions.length>0 || lines('source-urls').length>0
-    || (!$('search-box').hidden && $('search-consent').checked && lines('search-queries').length>0);
-  $('run-analysis').disabled=sending || !ready || !selected;
-  $('analysis-help').textContent=!ready ? 'Choose a document and confirm its text.'
-    : !selected ? 'Choose at least one check.'
-    : !sources ? 'Only the experimental AI detector will run.'
-    : hasSource ? 'Ready to run.' : 'Add a reference, a URL or approved search excerpts for a similarity result.';
-}
-function resetSources() {
-  discardSearch();
-  $('source-urls').value='';
-  $('reference-select').selectedIndex=-1;
-}
-async function selectVersion(version){
- const request=++versionRequest;
- resetSources();
- clear('document-preview');
- clear('document-meta');
- clear('extraction-warnings');
- $('confirm-box').hidden=true;
- $('text-export').hidden=true;
- $('document-title').textContent='Loading document…';
- state.detail=null;
- updateChecks();
- state.version=version;state.result=null;$('analysis-result').hidden=true;
- let detail;
- try{detail=await api('/api/versions/'+version);}
- catch(error){
-   if(request!==versionRequest)return false;
-   $('document-title').textContent='Document unavailable';
-   throw error;
- }
- if(request!==versionRequest)return false;
- state.detail=detail;
- renderDocument();await refreshDocuments();
- if(request!==versionRequest)return false;
- if(state.detail.reviewed && !state.revision){$('rewrite-document').value=version;await loadPassages();}
- return request===versionRequest;
-}
-function markedText(text,spans,base=0){const frag=document.createDocumentFragment();let pos=0;for(const s of spans){const start=Math.max(0,s.start-base),end=Math.min(Array.from(text).length,s.end-base);if(end<=start || start<pos)continue;const chars=Array.from(text);frag.append(document.createTextNode(chars.slice(pos,start).join('')));const mark=el('mark',chars.slice(start,end).join(''),s.kind?'match-'+s.kind:undefined);if(s.kind)mark.title=MATCH_LABELS[s.kind]||'';frag.append(mark);pos=end;}frag.append(document.createTextNode(Array.from(text).slice(pos).join('')));return frag;}
-function renderDocument(){
- const d=state.detail;const ex=d?.extraction;clear('document-preview');clear('document-meta');clear('extraction-warnings');$('document-preview').classList.remove('empty');$('document-title').textContent=d?.title||'Choose a document';$('confirm-box').hidden=!ex||!!d.reviewed;$('confirm-check').checked=false;updateChecks();$('text-export').hidden=!ex;$('text-export').href='/api/versions/'+state.version+'/export';
- const control=el('button','Delete','text-button');control.onclick=wrap(async()=>{if(!confirm('Delete this document, all versions, and associated results?'))return;await api('/api/documents/'+d.document,{method:'DELETE'});versionRequest++;state.version=null;state.detail=null;state.result=null;
- resetSources();updateChecks();clear('analysis-result');clear('document-meta');clear('extraction-warnings');
- $('rewrite-document').value='';await loadPassages();
- $('analysis-result').hidden=true;await refreshDocuments();if(!state.docs.length){clear('document-preview');$('document-preview').append(el('p','Add a document to begin.'));$('document-title').textContent='Preview your draft';$('run-analysis').disabled=true;$('confirm-box').hidden=true;$('text-export').hidden=true;}await refreshJobs();notify('Deleted from active storage. Other reports may still contain reference excerpts.');});
- if(!ex){$('document-preview').append(el('p','Extraction is queued or processing. Check Activity for details.'));$('analysis-help').textContent='Waiting for extraction.';$('document-meta').append(control);return;}
- $('document-meta').append(el('span',ex.word_count+' words'),el('span',d.filename),el('span',d.reviewed?'Extraction confirmed':'Review extraction'),control);
- const document=state.docs.find(doc=>doc.id===d.document);if(document&&document.versions.length>1){const versions=el('select');versions.setAttribute('aria-label','Preview document version');for(const [i,v]of document.versions.entries()){const option=new Option('Version '+(document.versions.length-i)+(v.parent?' · revision':' · original'),v.id);option.selected=v.id===state.version;versions.append(option);}versions.onchange=wrap(()=>selectVersion(versions.value));$('document-meta').append(versions);}
- for(const warning of ex.warnings)$('extraction-warnings').append(el('div',warning,'warning'));
- const spans=state.result?.similarity?.highlight_spans||state.result?.similarity?.spans||[];
- for(const block of ex.blocks){$('document-preview').append(el('div',block.location+(block.kind==='table'?' · table: excluded from prose tools':''),'location-label'));const p=el('p',undefined,'document-block');const text=Array.from(ex.text).slice(block.start,block.end).join('');p.append(markedText(text,spans.filter(s=>s.end>block.start&&s.start<block.end),block.start));$('document-preview').append(p);}
+const app = document.getElementById('app');
+const KEYS = ['sim', 'hum', 'gram', 'ai', 'fin'];
+const NAMES = { sim: 'Similarity checker', hum: 'Humanizer', gram: 'Grammar checker', ai: 'AI detector', fin: 'Download' };
+const LEVELS = ['Year 1', 'Year 2', 'Year 3', 'Year 4', 'Master’s', 'PhD', 'Lecturer'];
+const STYLES = ['APA', 'Harvard', 'MLA', 'Chicago'];
+const SPELLING = { 'en-GB': 'British', 'en-US': 'American', 'en-CA': 'Canadian', 'en-AU': 'Australian' };
+const LIMIT = 5000;
+const calm = matchMedia('(prefers-reduced-motion: reduce)');
+let me = null, doc = null, view = null, timer = 0, visit = 0;
 
+const esc = t => String(t ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const words = t => (t.match(/[\p{L}\p{N}]+(?:['’][\p{L}\p{N}]+)*/gu) || []).length;
+const num = n => n.toLocaleString('en-GB');
+const day = s => new Date(s * 1000).toLocaleDateString('en-GB', { day: 'numeric', month: 'long' });
+const many = (n, one, more = one + 's') => num(n) + ' ' + (n === 1 ? one : more);
+/* The server says "CODE: sentence"; the student needs the sentence. */
+const plain = t => String(t || 'Something went wrong. Please try again.').replace(/^[A-Z_]{4,}: /, '');
+const store = { get(k) { try { return JSON.parse(sessionStorage.getItem(k)); } catch { return null; } }, set(k, v) { try { sessionStorage.setItem(k, JSON.stringify(v)); } catch { /* storage is off */ } } };
+
+async function api(path, body, method) {
+  const options = { method: method || (body === undefined ? 'GET' : 'POST'), headers: {} };
+  if (options.method !== 'GET') options.headers['X-CSRF-Token'] = me?.csrf || '';
+  if (body instanceof FormData) options.body = body;
+  else if (body !== undefined) { options.headers['Content-Type'] = 'application/json'; options.body = JSON.stringify(body); }
+  let response;
+  try { response = await fetch(path, options); } catch { throw new Error('We cannot reach Submitoo. Check your connection and try again.'); }
+  const data = await response.json().catch(() => ({}));
+  if (response.status === 401) { app.innerHTML = ''; try { sessionStorage.clear(); sessionStorage.setItem('wl-expired', '1'); } catch { /* storage is off */ } location.replace('/sign-in'); throw new Error('Your session expired.'); }
+  if (!response.ok) throw new Error(plain(typeof data.detail === 'string' ? data.detail : 'Please check what you typed.'));
+  return data;
 }
-async function refreshJobs(){
- const previous=state.jobs;const next=await api('/api/jobs');if(state.jobsLoaded&&JSON.stringify(next)===JSON.stringify(previous))return;state.jobsLoaded=true;state.jobs=next;clear('job-list');
- if(!state.jobs.length)$('job-list').append(el('p','Your processing history will appear here.','muted'));
- for(const job of state.jobs){const row=el('div',undefined,'job-row');const main=el('div');main.append(el('strong',({extract:'Document extraction',analyse:'Writing analysis',grammar:'Grammar check',rewrite:'Revision candidate'})[job.kind]),el('small',new Date(job.created*1000).toLocaleString()));const status=el('div');status.append(el('span',job.state,'status '+job.state),el('small',job.error||job.stage));const actions=el('div',undefined,'job-actions');if(['succeeded','partial'].includes(job.state)&&job.kind!=='extract'){const view=el('button','View result','text-button');view.onclick=wrap(()=>showJob(job.id));actions.append(view);const exportLink=el('a','Export JSON','text-button');exportLink.href='/api/jobs/'+job.id+'/export';actions.append(exportLink);}if(['running','queued'].includes(job.state)){const cancel=el('button','Cancel','text-button');cancel.onclick=wrap(async()=>{await api('/api/jobs/'+job.id+'/cancel',{method:'POST'});await refreshJobs();});actions.append(cancel);}row.append(main,status,actions);$('job-list').append(row);}
- for(const job of state.jobs){const old=previous.find(j=>j.id===job.id);if(old&&['queued','running'].includes(old.state)&&!['queued','running'].includes(job.state)){if(job.kind==='extract'&&job.version===state.version){await selectVersion(job.version);}if(['succeeded','partial'].includes(job.state)&&job.kind!=='extract'){const tab=job.kind==='rewrite'?'rewrite':job.kind;if(state.tab===tab&&!(tab==='rewrite'&&state.revision)&&!(tab==='grammar'&&grammarChosen()))await showJob(job.id);else notify(({analyse:'Analysis',grammar:'Grammar check',rewrite:'Revision candidate'})[job.kind]+' finished. Open it from Activity & exports.');}else if(job.state==='failed')notify(job.error||'Processing failed.');}}
+
+/* ---------- shared pieces ---------- */
+const initial = () => esc((me.profile?.name || me.name || '?')[0].toUpperCase());
+const shown = () => esc(me.profile?.name || me.name);
+const bar = () => `<header class="bar"><a class="nm" href="#/">Submitoo</a><a class="me" href="#/profile"><span>${shown()}</span><i aria-hidden="true">${initial()}</i><b class="sr">Your profile</b></a></header>`;
+const q = s => app.querySelector(s);
+const say = t => { const e = q('.say'); if (e) { e.textContent = t; if (t) e.scrollIntoView({ block: 'nearest' }); } };
+function show(html, title) { clearTimeout(timer); app.innerHTML = html; document.title = (title ? title + ' · ' : '') + 'Submitoo'; }
+const options = (list, now) => list.map(([v, t]) => `<option value="${esc(v)}"${v === now ? ' selected' : ''}>${esc(t)}</option>`).join('');
+
+async function upload(file, extra = {}) {
+  if (!/\.(docx|pdf)$/i.test(file.name) && !extra.pasted) throw new Error(/\.doc$/i.test(file.name) ? 'This is an old Word file (.doc). Open it in Word and save it as .docx.' : 'Choose a Word (.docx) or PDF file.');
+  if (file.size > 10 * 1024 * 1024) throw new Error('This file is larger than 10 MB.');
+  const form = new FormData();
+  form.append('file', file); if (extra.title) form.append('title', extra.title); if (extra.source_for) form.append('source_for', extra.source_for);
+  return api('/api/documents', form);
 }
-async function showJob(id){const job=await api('/api/jobs/'+id);if(job.kind==='grammar'){await openGrammar({...job,id});setTab('grammar');return;}if(job.kind==='analyse'){if(!await selectVersion(job.version))return;state.result=job.result;renderAnalysis(job.result);renderDocument();setTab('analyse');}else if(job.kind==='rewrite'){$('rewrite-document').value=job.version;
- if(!await loadPassages())return;
- state.revision=job.result;state.revisionJob=id;
- const cfg=job.config||{};
- const index=state.passages.findIndex(p=>cfg.start!==undefined?p.start===cfg.start&&p.end===cfg.end:p.text===job.result.original);
- if(index>=0){$('passage-select').value=String(index);choosePassage();if(Array.isArray(cfg.protected)&&cfg.protected.length&&!$('protected-items').value){$('protected-items').value=cfg.protected.join('\n');saveProtected();}}
- else{$('passage-select').selectedIndex=-1;$('generate-revision').disabled=true;notify('This passage no longer matches the document version. You can review the candidate but not generate a new one from it.');}
- renderRevision(job.result);setTab('rewrite');}}
-const MATCH_LABELS={exact:'Exact copy',near:'Close rewording',cited_quotation:'Cited quotation · not counted',reference_list:'Reference list · not counted'};
-function percentOf(words,total){return total?(100*words/total).toFixed(1)+'%':'not assessable';}
-function similaritySummary(sim){const card=el('section',undefined,'panel');const b=sim.breakdown;const score=b?sim.match_coverage:sim.coverage;
- card.append(el('div','SOURCE SIMILARITY','eyebrow'),el('h2',b?'Matching text':'Observed exact-text coverage'),el('div',score===null?'Not assessable':score.toFixed(1)+'%','metric-value'));
- if(b&&score!==null){const split=el('p',undefined,'small match-legend');split.append(el('span','Exact copies '+percentOf(b.exact_words,sim.eligible_words),'legend legend-exact'),el('span','Close rewording '+percentOf(b.near_words,sim.eligible_words),'legend legend-near'));card.append(split);
-  const left=[];if(b.cited_quotation_words)left.push(b.cited_quotation_words+' words in cited quotations');if(b.reference_list_words)left.push(b.reference_list_words+' words in the reference list');
-  if(left.length){const note=el('p','Not counted: '+left.join(' and ')+'.','small muted');note.prepend(el('span','','legend legend-excluded'));card.append(note);}
-  if(b.uncited_quotation_words)card.append(el('div',b.uncited_quotation_words+' matched words are in quotation marks with no citation next to them. If they are quotations, add a citation.','warning'));
-  card.append(el('p','Exact-text coverage of all words, including quotations and references: '+(sim.coverage===null?'not assessable':sim.coverage.toFixed(1)+'%')+'.','small muted'));}
- else if(!b)card.append(el('p',`${sim.matched_words} unique matched words / ${sim.eligible_words} eligible words.`,'small muted'));
- card.append(el('p',`${sim.sources.length} ${sim.sources.length===1?'source':'sources'} checked. Finds copied and lightly reworded text, not reordered or heavily paraphrased text. A match is not a plagiarism judgment.`,'small muted'));return card;}
-function similarityEvidence(sim){const card=el('section',undefined,'panel');card.append(el('h2','Matching-source evidence'));
- for(const s of sim.sources)if(s.jaccard!=null)card.append(el('p',(s.title||s.url||s.id)+' · '+s.shared_sequences+' shared / '+s.union_sequences+' distinct '+sim.configuration.n+'-word sequences (Jaccard '+s.jaccard.toFixed(3)+'). Separate from coverage.','small muted'));
- if(!sim.matches.length)card.append(el('p','No verified matches found among the available sources.','muted'));
- const matches=[...sim.matches].sort((a,b)=>(b.counted!==false)-(a.counted!==false)||b.words-a.words);
- for(const match of matches.slice(0,100)){const source=sim.sources.find(s=>s.id===match.source_id);const kind=match.in_reference_list?'reference_list':match.quotation==='cited'?'cited_quotation':(match.kind||'exact');
-  const row=el('div',undefined,'source-match');const head=el('div',undefined,'match-head');head.append(el('span',MATCH_LABELS[kind],'tag tag-'+kind),el('strong',source?.title||match.source_id));row.append(head);
-  row.append(el('small',(kind==='near'?`${match.identical_words} of ${match.words} words identical`:`${match.words} words`)+` · document offsets ${match.start}–${match.end} · source offsets ${match.source_start}–${match.source_end}`));
-  if(match.quotation==='uncited')row.append(el('div','In quotation marks, but no citation was found next to it.','warning'));
-  const pair=el('div',undefined,'match-pair');const mine=el('div');mine.append(el('small','Your text'),el('blockquote',match.excerpt));pair.append(mine);
-  if(match.source_excerpt){const theirs=el('div');theirs.append(el('small','Source'),el('blockquote',match.source_excerpt));pair.append(theirs);}row.append(pair);
-  if(source?.url){const link=el('a',source.url);link.href=source.url;link.target='_blank';link.rel='noopener noreferrer';row.append(link);}
-  row.append(el('small',`Source SHA-256: ${source?.text_sha256||'unavailable'}`));card.append(row);}
- if(matches.length>100)card.append(el('p',`Showing the first 100 of ${matches.length} matches. Export JSON for all of them.`,'small muted'));return card;}
-function renderAnalysis(result){clear('analysis-result');$('analysis-result').hidden=false;const top=el('div',undefined,'results-top');const sim=result.similarity,det=result.detector;
- if(sim)top.append(similaritySummary(sim));
- if(det){const card=el('section',undefined,'panel');card.append(el('div','AI WRITING PATTERNS','eyebrow'),el('h2','Experimental passage scores'),el('div',String(det.passages.filter(p=>p.eligible).length)+' passages','metric-value'),el('p',`${det.scored_words} of ${det.total_words} words scored. ${det.short_prose_words===undefined?'':det.short_prose_words+' words in short passages, '+det.excluded_words+' excluded.'} No categorical flags.`,'small muted'),el('p','This research model cannot establish authorship and is not equivalent to Turnitin.','small muted'),el('p','Tested only on text from open-source AI models: results on ChatGPT, Claude and Gemini text are unknown.','small muted'));top.append(card);}$('analysis-result').append(top);
- for(const error of result.errors||[])$('analysis-result').append(el('div',error,'warning'));
- if(sim)$('analysis-result').append(similarityEvidence(sim));
- if(det){const card=el('section',undefined,'panel');card.append(el('h2','Passage-level model output'),el('p','Higher values indicate greater similarity to AI-labelled examples in the training sample. Calibration and generalisation are unverified.','small muted'));for(const p of det.passages){const row=el('div',undefined,'score-row');row.append(el('strong',p.score===undefined?'Unscored':p.score.toFixed(3)),el('small',`${p.location} · ${p.words} words · offsets ${p.start}–${p.end}`),el('p',Array.from(state.detail.extraction.text).slice(p.start,Math.min(p.end,p.start+180)).join('')+'…'));card.append(row);}$('analysis-result').append(card);}
+
+/* ---------- start ---------- */
+async function home() {
+  const mine = ++visit, list = await api('/api/documents');
+  me = await api('/api/me'); if (mine !== visit) return;
+  const left = me.words_left === null ? '' : `<p class="left">You can check ${num(me.words_left)} more words today. The limit is ${num(me.daily_words)} words in 24 hours.</p>`;
+  const where = { read: 'Check the text we read', sim: 'Next: Similarity checker', hum: 'Next: Humanizer', gram: 'Next: Grammar checker', fin: 'Ready to download' };
+  show(`<main class="ap st"><div class="room"></div>${bar()}<div class="sw"><h1 class="big">Check your document</h1>${left}<p class="say" role="alert"></p><div class="pa two2"><section><h2><label for="pt">Paste your text</label></h2><textarea id="pt" placeholder="Paste your full assignment here"></textarea><div class="row"><button type="button" class="go off" id="paste" aria-disabled="true">Check this text</button><span class="soft" id="wc" role="status">0 of 5,000 words</span></div></section>
+<section><h2>Upload a document</h2><label class="dz"><input type="file" class="sr" id="file" accept=".docx,.pdf"><b>Drop your file here</b><span>Word or PDF, up to 5,000 words</span><small>A Word file comes back with the changes in it. For a PDF, you get a new, simple Word file.</small></label><div class="row"><button type="button" class="go" id="pick">Choose a file</button></div></section></div>
+${list.length ? `<section class="rec"><h2>Your documents</h2><ul>${list.map(d => `<li><a href="#/doc/${d.id}"><b>${esc(d.title)}</b><span>${where[d.next]}</span><small>We delete it on ${day(d.delete_on)}</small></a></li>`).join('')}</ul></section>` : ''}</div></main>`);
+  const text = q('#pt'), button = q('#paste'), file = q('#file'), zone = q('.dz');
+  const ok = () => { const n = words(text.value); return n > 0 && n <= LIMIT; };
+  const send = async (f, extra) => { say(''); button.disabled = q('#pick').disabled = true; try { const r = await upload(f, extra); location.hash = '#/doc/' + r.document_id; } catch (e) { button.disabled = q('#pick').disabled = false; file.value = ''; say(e.message); } };
+  text.addEventListener('input', () => { const n = words(text.value); q('#wc').textContent = num(n) + ' of 5,000 words' + (n > LIMIT ? '. Please shorten it.' : ''); button.classList.toggle('off', !ok()); button.setAttribute('aria-disabled', !ok()); });
+  button.addEventListener('click', () => { if (!ok()) { text.focus(); return; } const first = text.value.trim().split('\n')[0].trim(); send(new File([text.value], 'pasted-text.txt', { type: 'text/plain' }), { pasted: true, title: first.length > 60 ? first.slice(0, 57).trimEnd() + '…' : first }); });
+  q('#pick').addEventListener('click', () => file.click());
+  file.addEventListener('change', () => file.files[0] && send(file.files[0]));
+  for (const t of ['dragover', 'dragleave', 'drop']) zone.addEventListener(t, e => { e.preventDefault(); zone.classList.toggle('over', t === 'dragover'); if (t === 'drop' && e.dataTransfer.files[0]) send(e.dataTransfer.files[0]); });
 }
-let passageRequest=0;
-const protectedText=new Map();
-function passageKey(){const p=state.passages[Number($('passage-select').value)];return p?$('rewrite-document').value+':'+p.start+':'+p.end:null;}
-function saveProtected(){const key=passageKey();if(!key)return;const value=$('protected-items').value;if(value.trim())protectedText.set(key,value);else protectedText.delete(key);}
-async function loadPassages(){
- const request=++passageRequest;
- $('protected-items').value='';
- state.revision=null;state.revisionJob=null;
- for(const id of ['original-passage','revised-passage','revision-diff','preservation-changes'])clear(id);
- clear('passage-select');state.passages=[];$('generate-revision').disabled=true;$('revision-content').hidden=true;$('revision-empty').hidden=false;const id=$('rewrite-document').value;if(!id){$('original-passage').textContent='Choose a confirmed document version.';return;}const passages=await api('/api/versions/'+id+'/passages');if(request!==passageRequest)return false;state.passages=passages;for(const [i,p]of state.passages.entries())$('passage-select').append(new Option(`${p.location} · ${p.words} words · passage ${i+1}`,String(i)));choosePassage();return true;}
-function choosePassage(){ const key=passageKey();$('protected-items').value=key&&protectedText.get(key)||'';const p=state.passages[Number($('passage-select').value)];$('original-passage').textContent=p?.text||'No eligible prose passages.';$('generate-revision').disabled=!p||p.words<10||p.words>500;$('revision-content').hidden=true;$('revision-empty').hidden=false;}
-function renderPreservation(report) {
-  const list = $('preservation-changes');
-  clear('preservation-changes');
-  list.setAttribute('aria-live', 'polite');
-  if (!report.changes.length) {
-    list.append(el('p','No tracked changes found. Check facts, conditions and attribution before saving.','small muted'));
+
+/* ---------- the document on paper ---------- */
+/* mark(block, text) returns the HTML of one block, so each step can draw its own marks. */
+function paper(mark, h1, h2) {
+  let out = '', table = 0, list = false, first = true, refs = false;
+  for (const b of doc.blocks) {
+    const t = doc.text.slice(b.start, b.end);
+    if (b.kind === 'table') { if (!table) out += (list ? '</ul>' : '') + '<p class="gap">A table is here. We do not check tables.</p>'; table = 1; list = false; continue; }
+    table = 0;
+    const isRef = refs && !b.heading;
+    if (isRef && !list) { out += '<ul class="refs">'; list = true; }
+    if (!isRef && list) { out += '</ul>'; list = false; }
+    const inner = mark(b, t).replace(/\n/g, '<br>');
+    if (b.heading) { refs = /^\s*(references|reference list|bibliography|works cited|literature cited|sources)\s*:?\s*$/i.test(t); out += first ? `<${h1}>${inner}</${h1}>` : `<${h2}>${inner}</${h2}>`; } else out += isRef ? `<li>${inner}</li>` : `<p>${inner}</p>`;
+    first = false;
+  }
+  return out + (list ? '</ul>' : '');
+}
+const withItalic = (b, t) => { const i = b.italic ? t.indexOf(b.italic) : -1; return i < 0 ? esc(t) : esc(t.slice(0, i)) + '<i>' + esc(b.italic) + '</i>' + esc(t.slice(i + b.italic.length)); };
+/* Python counts characters, JavaScript counts 16-bit units: turn the server's offsets into ours once per load. */
+function align() {
+  if (!doc.text || !/[\ud800-\udfff]/.test(doc.text)) return;
+  const at = []; let i = 0; for (const c of doc.text) { at.push(i); i += c.length; } at.push(i);
+  const fix = x => { x.start = at[x.start]; x.end = at[x.end]; };
+  doc.blocks.forEach(fix); for (const k of ['sim', 'hum', 'gram']) doc.steps[k].items?.forEach(fix);
+}
+async function fetchDoc(id) { const d = await api('/api/flow/' + id); doc = d; align(); return d; }
+
+/* ---------- sources to compare with ---------- */
+function sources() {
+  const list = doc.sources.map(s => `<li${s.state === 'failed' ? ' class="bad"' : ''}><span>${esc(s.name)}${s.state === 'failed' ? ': we could not read this file' : s.state !== 'ready' ? ', reading' : ''}</span><button type="button" data-do="drop:${s.id}" aria-label="Remove ${esc(s.name)}">×</button></li>`).join('');
+  return `${list ? `<ul class="chips">${list}</ul>` : ''}<div class="row"><button type="button" class="no" data-do="addfile">Add a file</button><button type="button" class="no" data-do="addlink">Add a link</button><input type="file" class="sr" id="srcfile" accept=".docx,.pdf" multiple tabindex="-1" aria-hidden="true"></div>${view.link ? '<form class="linkrow" id="linkform"><input type="url" id="link" aria-label="Link to a public web page" placeholder="https://" maxlength="2000" required><button class="no">Add</button></form>' : ''}`;
+}
+async function sourceAct(k, v) {
+  if (k === 'addfile') { q('#srcfile').click(); return; }
+  if (k === 'addlink') { view.link = true; redraw(); q('#link').focus(); return; }
+  if (k === 'drop') { await api(`/api/flow/${doc.id}/sources/${v}`, undefined, 'DELETE'); await refresh(); }
+}
+async function addFiles(files) {
+  for (const f of files) await upload(f, { source_for: doc.id });
+  await refresh();
+}
+function wireSources() {
+  app.onchange = e => { if (e.target.id === 'srcfile') guard(() => addFiles([...e.target.files])); };
+  app.onsubmit = e => { if (e.target.id === 'linkform') { e.preventDefault(); guard(async () => { const url = q('#link').value.trim(); await api(`/api/flow/${doc.id}/links`, { url }); view.link = false; await refresh(); }); } };
+}
+const redraw = () => (view.name === 'read' ? drawRead() : draw());
+async function guard(job) { const mine = visit; try { await job(); } catch (e) { if (mine !== visit) return; if (q('.toast')) toast(e.message); else say(e.message); } }
+async function refresh() { const mine = visit, id = doc.id; await fetchDoc(id); if (mine === visit) redraw(); }
+function poll(ms = 1500) { clearTimeout(timer); const mine = visit; timer = setTimeout(async () => { if (mine !== visit) return; try { await fetchDoc(doc.id); } catch { if (mine === visit) poll(5000); return; } if (mine === visit) redraw(); }, ms); }
+const waiting = () => doc.sources.some(s => s.state === 'queued' || s.state === 'running');
+
+/* ---------- is this your text? ---------- */
+function drawRead() {
+  const r = doc.reading;
+  if (!doc.text) {
+    const failed = r && r.state === 'failed';
+    show(`<main class="ap rd"><div class="room"></div>${bar()}<div class="rw"><section class="ask"><h1 class="big">${failed ? 'We could not read this file' : 'Reading your document'}</h1><p role="status">${failed ? esc(plain(r.error)) : 'This takes a few seconds.'}</p>${failed ? '<div class="row"><button type="button" class="go" data-do="away">Use a different file</button></div>' : ''}</section></div></main>`, doc.title);
+    if (!failed) poll(700);
     return;
   }
-  const labels = {
-    order_of_events: 'Order of events', frequency: 'How often', quantity: 'Amount or limit', relation: 'Reason or contrast',
-    certainty: 'How certain it sounds', attribution: 'Who says it', detail_removed: 'Removed detail',
-    decision: 'Decision or permission', possible_role_swap: 'Possible reversal', direction: 'Direction or polarity',
-    possible_name: 'Possible name change', possible_label: 'Group or condition label', date_order: 'Year order',
-    conditions: 'Condition or scope', qualifiers: 'Certainty or obligation',
-    scope: 'Who or what is included', quantity_order: 'Order of quantities',
-    treatment: 'Treatment or substance', calendar: 'Day or season', months: 'Month',
-    units: 'Unit of measurement', volume: 'Volume unit', signed_amounts: 'Amount',
-    negations: 'Negation', contractions: 'Negative contraction', named_items: 'Name',
-    numbers_and_dates: 'Number or date', written_numbers: 'Number in words',
-    protected_text: 'Protected text', acronyms: 'Acronym', citations: 'Citation',
-    quotations: 'Quotation', urls: 'Link'
-  };
-  for (const c of report.changes) {
-    const label = labels[c.category] || c.category.replaceAll('_',' ');
-    const row = el('div', undefined, 'change-item');
-    row.append(el('strong',label));
-    if (c.action === 'review') {
-      row.append(el('div', c.value), el('div', 'Original — '+c.original),
-                 el('div', 'Revision — '+c.revised));
-    } else {
-      row.append(el('div', c.action.toUpperCase()+' “'+c.value+'”'+(c.count>1?' × '+c.count:'')));
-    }
-    list.append(row);
-  }
+  const ticked = q('#ok')?.checked, top = q('.tx')?.scrollTop || 0;
+  const notes = doc.warnings.filter(w => !/^A PDF does not/.test(w));
+  show(`<main class="ap rd"><div class="room"></div>${bar()}<div class="rw"><article class="pa tx" tabindex="0" aria-label="The text we read">${paper(withItalic, 'h2', 'h3')}</article>
+<section class="ask"><h1 class="big">Is this your text?</h1><p>We read ${many(doc.words, 'word')} in ${esc(doc.title)}. Check that nothing is missing before we start.</p>${notes.length ? `<ul class="warnl">${notes.map(w => `<li>${esc(w)}</li>`).join('')}</ul>` : ''}<p class="say" role="alert"></p><label class="tick"><input type="checkbox" id="ok"${ticked ? ' checked' : ''}><span>Yes, the text is complete, in order and in English</span></label>
+<div class="src"><h2>Compare with your sources</h2><p>Similarity looks for matching words in the sources you add here. It does not search the web.</p>${sources()}</div>
+<div class="row"><button type="button" class="go${ticked ? '' : ' off'}" data-do="begin" aria-disabled="${!ticked}">Start the check</button><button type="button" class="lkb" data-do="away">Use a different file</button></div></section></div></main>`, doc.title);
+  q('.tx').scrollTop = top;
+  q('#ok').addEventListener('change', e => { const g = q('[data-do=begin]'); g.classList.toggle('off', !e.target.checked); g.setAttribute('aria-disabled', !e.target.checked); });
+  if (waiting()) poll();
+}
+async function readAct(k, v) {
+  if (k === 'away') { await api('/api/documents/' + doc.id, undefined, 'DELETE'); location.hash = '#/'; return; }
+  if (k !== 'begin') return sourceAct(k, v);
+  if (!q('#ok').checked) { q('#ok').focus(); return; }
+  if (waiting()) { say('We are still reading your sources. Try again in a moment.'); return; }
+  await api(`/api/versions/${doc.version}/confirm`, { reviewed: true, english: true });
+  await fetchDoc(doc.id); work();
 }
 
-function renderRevision(result){$('revision-content').hidden=false;$('revision-empty').hidden=true;$('original-passage').textContent=result.original;$('revised-passage').textContent=result.revised;clear('revision-diff');for(const part of result.diff){if(part.operation==='equal')$('revision-diff').append(document.createTextNode(part.original));else{if(part.original)$('revision-diff').append(el('del',part.original));if(part.revised)$('revision-diff').append(el('ins',part.revised));}}renderPreservation(result.preservation);
- $('acknowledge-label').hidden=!result.preservation.changes.length;$('reviewed-revision').checked=false;$('acknowledge-changes').checked=false;const blocked=result.preservation.changes.some(c=>c.category==='protected_text');
- if(blocked) $('preservation-changes').append(el('p','Protected text changed. This candidate cannot be saved.','warning'));
- updateSave();$('accept-revision').textContent=result.accepted_version?'Saved as a new version':'Save as a new version';}
-function updateSave(){
-  const result=state.revision;
-  if(!result)return;
-  const changes=result.preservation.changes;
-  const reason=result.accepted_version ? 'This version is already saved.'
-    : changes.some(c=>c.category==='protected_text') ? 'Generate another suggestion to preserve the protected text.'
-    : !$('reviewed-revision').checked ? 'Review the comparison and tick the first box to continue.'
-    : changes.length && !$('acknowledge-changes').checked ? 'Review the listed changes before saving.' : '';
-  $('save-help').textContent=reason;
-  $('accept-revision').disabled=!!reason;
+/* ---------- the steps ---------- */
+function work() {
+  const steps = doc.steps, next = KEYS.slice(0, 3).find(k => steps[k].state !== 'done') || 'fin';
+  view = { name: 'work', tab: next, at: { sim: 0, hum: 0, gram: 0 }, pick: {}, link: false, edit: '', typed: '', tick: false, example: false, busy: false };
+  const bead = (k, t) => `<li><button type="button" data-do="tab:${k}"><i aria-hidden="true"></i><b>${t}</b><small></small></button></li>`;
+  show(`<main class="ap wk"><div class="room"></div><header class="bar"><a href="#/" class="dk">My documents</a><b class="tt">${esc(doc.title)}</b><span class="ver" role="status"></span><a class="me" href="#/profile"><span>${shown()}</span><i aria-hidden="true">${initial()}</i><b class="sr">Your profile</b></a></header>
+<nav aria-label="Steps for this document"><ol class="th">${bead('sim', 'Similarity<span class="lg"> checker</span>')}${bead('hum', 'Humanizer')}${bead('gram', 'Grammar<span class="lg"> checker</span>')}${bead('ai', 'AI detector')}${bead('fin', 'Download')}</ol></nav>
+<div class="two"><article class="sheet pa" tabindex="0" aria-label="Your document"><div class="essay"></div><div class="beam" aria-hidden="true"></div></article><section class="slip pa" tabindex="-1" aria-live="polite" aria-label="What we found"></section></div>
+<svg class="thread" aria-hidden="true"><path pathLength="1"/><circle r="0"/></svg><div class="toast" role="status"></div></main>`, doc.title);
+  q('.sheet').addEventListener('scroll', () => line(), { passive: true });
+  view.watch = new ResizeObserver(() => line()); view.watch.observe(q('.wk')); document.fonts.ready.then(() => line());
+  open(view.tab);
 }
-// Grammar: suggestions from the local LanguageTool. A fix is applied only when the student accepts it and saves.
-const GRAMMAR_KINDS={spelling:'Spelling',grammar:'Grammar',punctuation:'Punctuation',word_choice:'Word choice',style:'Style',capital_letters:'Capital letters'};
-function grammarLanguages(){clear('grammar-language');for(const [code,label] of Object.entries(state.me.grammar?.variants||{'en-GB':'British English'}))$('grammar-language').append(new Option(label,code));}
-function grammarChosen(){return state.grammar?Object.keys(state.grammar.choices).length:0;}
-function updateGrammarButton(){const id=$('grammar-document').value;$('run-grammar').disabled=!id||grammarSending;if(!state.grammar)$('grammar-help').textContent=id?'Ready to check. Long documents take up to a minute.':'Choose a confirmed document version.';}
-let grammarSending=false;let grammarRequest=0;
-async function openGrammar(job){
- const request=++grammarRequest;
- const detail=await api('/api/versions/'+job.version);if(request!==grammarRequest)return;
- if(!Array.from($('grammar-document').options).some(o=>o.value===job.version)){notify('This document version is no longer available.');return;}
- $('grammar-document').value=job.version;if(job.config?.language)$('grammar-language').value=job.config.language;
- const chars=Array.from(detail.extraction.text);
- const stale=job.result.accepted_version?'saved':null;
- state.grammar={job:job.id,result:job.result,chars,blocks:detail.extraction.blocks,choices:{},ignored:new Set(),saved:stale};
- renderGrammar();
+const step = k => doc.steps[k] || { state: 'off' };
+/* Choices live in this browser tab until they are saved: {item id: {c: 'use' | 'keep', own, pick}}. */
+const choiceKey = k => 'sb-' + step(k).job;
+const chosen = k => view.pick[k + step(k).job] ||= store.get(choiceKey(k)) || {};
+const keepChoices = k => store.set(choiceKey(k), chosen(k));
+const using = k => step(k).state === 'review' ? Object.values(chosen(k)).filter(c => c.c === 'use').length : 0;
+const result = (k, i) => { const c = chosen(k)[i.id]; return c?.own ?? c?.pick ?? i.to; };
+const unsaved = k => ['sim', 'hum', 'gram'].find(x => x !== k && using(x));
+
+async function open(k) {
+  Object.assign(view, { tab: k, edit: '', tick: false, error: '' });
+  draw(true);
+  if (['sim', 'hum', 'gram'].includes(k) && step(k).state === 'new' && !unsaved(k) && !(k === 'sim' && !doc.sources.length)) await begin(k);
+  if (k === 'fin') await recheck();
 }
-function grammarOverlaps(issue){const g=state.grammar;return g.result.issues.some(o=>o.id!==issue.id&&g.choices[o.id]!==undefined&&o.start<issue.end&&issue.start<o.end);}
-function renderGrammar(){
- clear('grammar-text');clear('grammar-issues');const g=state.grammar;$('grammar-save').hidden=!g;
- if(!g){$('grammar-count').textContent='0';$('grammar-text').textContent='Run a check to see possible problems marked in your text.';updateGrammarButton();return;}
- const issues=g.result.issues;const open=issues.filter(i=>!g.ignored.has(i.id));
- $('grammar-count').textContent=String(open.length);
- $('grammar-help').textContent=`${issues.length} possible ${issues.length===1?'problem':'problems'} in ${g.result.checked_words} words · ${g.result.variant_label}`+(g.result.reference_list_skipped?' · reference list not checked':'')+'.';
- for(const block of g.blocks){
-  const p=el('p',undefined,'document-block');let pos=block.start;
-  for(const issue of issues.filter(i=>i.start>=block.start&&i.end<=block.end&&!g.ignored.has(i.id)).sort((a,b)=>a.start-b.start)){
-   if(issue.start<pos)continue;
-   p.append(document.createTextNode(g.chars.slice(pos,issue.start).join('')));
-   const words=g.chars.slice(issue.start,issue.end).join('');const choice=g.choices[issue.id];
-   if(choice!==undefined){const span=el('span',undefined,'grammar-fixed');span.append(el('del',words),el('ins',choice));p.append(span);}
-   else{const mark=el('button',words,'grammar-mark grammar-'+issue.kind);mark.type='button';mark.title=GRAMMAR_KINDS[issue.kind]||'Possible problem';mark.setAttribute('aria-label',(GRAMMAR_KINDS[issue.kind]||'Possible problem')+': '+words);mark.onclick=()=>{const card=$('grammar-card-'+issue.id);card?.scrollIntoView({block:'nearest'});card?.focus();};p.append(mark);}
-   pos=issue.end;
+async function begin(k) {
+  if (view.busy) return; view.busy = true; const mine = visit;
+  try { await api(`/api/flow/${doc.id}/${k}/start`, {}); await fetchDoc(doc.id); } catch (e) { view.error = e.message; }
+  view.busy = false; if (mine === visit) draw(true);
+}
+async function recheck() {
+  const s = step('sim'); if (s.state !== 'done' || s.skipped || doc.final) return;
+  const mine = visit;
+  try { await api(`/api/flow/${doc.id}/final/start`, {}); await fetchDoc(doc.id); } catch { return; /* the page then shows the first value only */ }
+  if (mine === visit) draw();
+}
+function toast(t) { const e = q('.toast'); if (!e) return; e.textContent = t; e.classList.add('on'); clearTimeout(toast.t); toast.t = setTimeout(() => e.classList.remove('on'), 4200); }
+const clash = (k, item) => step(k).items.some(o => o !== item && chosen(k)[o.id]?.c === 'use' && o.start < item.end && item.start < o.end);
+
+async function workAct(k, v) {
+  const t = view.tab, items = step(t).items || [], item = items[view.at[t]];
+  if (k === 'tab') return open(v);
+  if (k === 'at') { view.at[t] = +v; view.edit = ''; if (chosen(t)[items[+v].id]) { delete chosen(t)[items[+v].id]; keepChoices(t); view.tick = false; } }
+  if (k === 'go') { view.at[t] = (view.at[t] + +v + items.length) % items.length; view.edit = ''; }
+  if (k === 'pick') { chosen(t)[item.id] = { pick: item.replacements[+v] }; }
+  if (k === 'use') { if (clash(t, item)) return toast('This overlaps a change you already chose.'); chosen(t)[item.id] = { c: 'use', ...(chosen(t)[item.id]?.pick ? { pick: chosen(t)[item.id].pick } : {}) }; keepChoices(t); next(); }
+  if (k === 'keep') { chosen(t)[item.id] = { c: 'keep' }; keepChoices(t); next(); }
+  if (k === 'own') { const own = view.typed.replace(/\s+/g, ' ').trim(); if (!own) return; chosen(t)[item.id] = { c: 'use', own }; keepChoices(t); view.edit = ''; next(); }
+  if (k === 'edit') { view.edit = v; view.typed = result(t, item) ?? item.original; }
+  if (k === 'ask') view.edit = 'src';
+  if (k === 'details') {
+    const f = [...app.querySelectorAll('[data-in=det]')].map(x => x.value.trim());
+    await api(`/api/flow/${doc.id}/details`, { source: item.source, author: f[0], year: f[1], title: f[2], page: f[3] });
+    const places = { ...view.at }; await fetchDoc(doc.id); view.at = places; view.edit = '';
   }
-  p.append(document.createTextNode(g.chars.slice(pos,block.end).join('')));$('grammar-text').append(p);
- }
- if(!issues.length)$('grammar-issues').append(el('p','No problems found. The checker can miss errors, so read your text once more yourself.','muted'));
- for(const issue of issues){
-  if(g.ignored.has(issue.id))continue;
-  const card=el('div',undefined,'grammar-card');card.id='grammar-card-'+issue.id;card.tabIndex=-1;
-  card.append(el('span',GRAMMAR_KINDS[issue.kind]||'Possible problem','tag grammar-tag-'+issue.kind));
-  const before=g.chars.slice(Math.max(0,issue.start-40),issue.start).join('').replace(/^\S*\s/,'');const after=g.chars.slice(issue.end,issue.end+40).join('').replace(/\s\S*$/,'');
-  const context=el('p',undefined,'grammar-context');context.append(document.createTextNode('…'+before),el('mark',g.chars.slice(issue.start,issue.end).join('')),document.createTextNode(after+'…'));
-  card.append(el('p',issue.message),context);
-  if(issue.kind==='spelling')card.append(el('p','Not in the dictionary. Names and technical terms are often marked: ignore it if the word is right.','small muted'));
-  const actions=el('div',undefined,'grammar-actions');const choice=g.choices[issue.id];const blocked=!!g.saved||(choice===undefined&&grammarOverlaps(issue));
-  if(choice!==undefined){actions.append(el('span','Accepted: “'+choice+'”','small'));const undo=el('button','Undo','text-button');undo.disabled=!!g.saved;undo.onclick=()=>{delete g.choices[issue.id];renderGrammar();};actions.append(undo);}
-  else{
-   for(const value of issue.replacements){const b=el('button',value===''?'Delete it':'Use “'+value+'”','secondary small-button');b.disabled=blocked;b.onclick=()=>{g.choices[issue.id]=value;renderGrammar();$('grammar-card-'+issue.id)?.focus();};actions.append(b);}
-   if(!issue.replacements.length)actions.append(el('span','No suggestion: edit this yourself in your own copy if needed.','small muted'));
-   const ignore=el('button','Ignore','text-button');ignore.disabled=!!g.saved;ignore.onclick=()=>{g.ignored.add(issue.id);renderGrammar();};actions.append(ignore);if(issue.kind==='spelling'){const same=g.result.issues.filter(o=>o.kind==='spelling'&&o.original.toLowerCase()===issue.original.toLowerCase()&&g.choices[o.id]===undefined);if(same.length>1){const all=el('button',`Ignore all ${same.length}`,'text-button');all.disabled=!!g.saved;all.title='Ignore this word everywhere in this check';all.onclick=()=>{for(const o of same)g.ignored.add(o.id);renderGrammar();};actions.append(all);}}
-   if(blocked&&!g.saved)actions.append(el('span','Overlaps a fix you accepted.','small muted'));
+  if (k === 'again') return begin(t);
+  if (k === 'save' || k === 'skip') return save(t);
+  if (k === 'example') view.example = !view.example;
+  if (['addfile', 'addlink', 'drop'].includes(k)) return sourceAct(k, v);
+  draw(true);
+}
+function next() { const t = view.tab, items = step(t).items, i = items.findIndex(x => !chosen(t)[x.id]?.c); if (i >= 0) view.at[t] = i; }
+async function save(t) {
+  if (view.busy) return; view.busy = true; draw();
+  const body = { reviewed: view.tick, version_id: doc.version, choices: {} }, mine = visit;
+  if (step(t).state === 'review') for (const i of step(t).items) { const c = chosen(t)[i.id]; if (c?.c === 'use') body.choices[i.id] = c.own !== undefined ? { own: c.own } : c.pick ? { pick: c.pick } : {}; }
+  const key = choiceKey(t);
+  try {
+    const r = await api(`/api/flow/${doc.id}/${t}/save`, body); try { sessionStorage.removeItem(key); } catch { /* storage is off */ }
+    await fetchDoc(doc.id); view.busy = false; if (mine !== visit) return;
+    if (r.used) toast(`Saved as version ${doc.versions}. Your earlier version is kept until ${day(doc.delete_on)}.`);
+    open(KEYS[KEYS.indexOf(t) + 1]);
+  } catch (e) { view.busy = false; if (mine === visit) { draw(); toast(e.message); } }
+}
+/* The share of words still without a proper citation, with the choices made so far. Measured again on the final text. */
+const share = () => { const s = step('sim'), used = s.items.filter(i => chosen('sim')[i.id]?.c === 'use').reduce((n, i) => n + i.words, 0); return Math.max(0, s.share - 100 * used / doc.words); };
+const pct = n => n > 0 && n < .5 ? 'under 1%' : Math.round(n) + '%';
+function warning(changes) {
+  const lines = changes.slice(0, 4).map(c => c.action === 'removed' ? `“${esc(c.value)}” is gone.` : c.action === 'added' ? `“${esc(c.value)}” is new.` : esc(c.value));
+  return lines.length ? `<div class="warn"><b>Check the meaning.</b> ${[...new Set(lines)].join(' ')}</div>` : '';
+}
+
+function panel() {
+  const t = view.tab, s = step(t), B = (x, d, c = 'go', o = '') => `<button type="button" class="${c}" data-do="${d}"${o}>${x}</button>`, row = (...b) => '<div class="row">' + b.join('') + '</div>', H = (h, p = '') => '<h2>' + h + '</h2>' + (p ? '<p>' + p + '</p>' : '');
+  const after = NAMES[KEYS[KEYS.indexOf(t) + 1]];
+  if (t === 'ai') return view.example ? '<p class="tag">Example of how it could look</p>' + H('No passages marked', 'This is not a result for your text. A real check would read every sentence in your final version.') + '<p>A result like this would not prove who wrote the text, and other checkers can give a different result.</p>' + row(B('Continue to download', 'tab:fin'), B('Hide example', 'example', 'no')) + '<p class="soft foot">Experimental. Results on ChatGPT, Claude and Gemini text are unknown.</p>'
+    : H('The AI detector is off for now', 'It is not trained yet. When it is ready, it will read your final version and mark passages that look like AI writing.') + row(B('Continue to download', 'tab:fin'), B('Show an example', 'example', 'no'));
+  if (t === 'fin') {
+    const open = KEYS.slice(0, 3).filter(k => step(k).state !== 'done'), r = (k, b) => `<li><b>${NAMES[k]}</b><span>${b}</span></li>`, f = doc.final, a = step('sim');
+    const now = f?.state === 'succeeded' ? ', now ' + pct(f.share) : f && f.state !== 'failed' ? ', checking again' : '';
+    const line2 = (k, what) => step(k).state === 'done' ? (step(k).total ? `${step(k).used} of ${step(k).total} ${what}` : 'Nothing found') : 'Not finished';
+    return H(open.length ? 'Not finished yet' : 'Your document is ready', open.length ? 'You can download now, or go back to the steps you have not saved.' : 'Read it once more before you hand it in.') + (open.length ? row(...open.map(k => B(NAMES[k], 'tab:' + k, 'no'))) : '')
+      + `<ul class="sum">${r('sim', a.state !== 'done' ? 'Not finished' : a.skipped ? 'Skipped, no sources added' : pct(a.share) + now)}${r('hum', line2('hum', 'changed'))}${r('gram', line2('gram', 'corrected'))}${r('ai', 'Off for now')}</ul>`
+      + `<div class="row"><a class="go" href="/api/documents/${doc.id}/word" download>Download Word</a></div><p>${doc.word_file ? 'This is your own Word file with the changes in it.' : 'This is a new, simple Word file with your text and the changes.'}</p><p class="soft foot">${many(doc.versions, 'version')} ${doc.versions === 1 ? 'is' : 'are'} kept until ${day(doc.delete_on)}. Check your university’s rules on AI help, and say which tools you used if you have to.</p>`;
   }
-  card.append(actions);$('grammar-issues').append(card);
- }
- updateGrammarSave();
-}
-function updateGrammarSave(){const g=state.grammar;if(!g)return;const count=grammarChosen();
- $('grammar-chosen').textContent=count?`${count} accepted ${count===1?'fix':'fixes'} will be saved as a new version. Your current version stays as it is.`:'No fixes accepted yet.';
- const reason=g.saved?'Fixes from this check are already saved. Check the new version to continue.':!count?'Accept at least one suggestion to save.':!$('grammar-reviewed').checked?'Tick the box to confirm you checked each fix.':'';
- $('grammar-save-help').textContent=reason;$('save-grammar').disabled=!!reason;}
-$('grammar-reviewed').onchange=updateGrammarSave;
-$('grammar-document').onchange=()=>{grammarRequest++;if(grammarChosen()&&!confirm('Discard the fixes you accepted from this check?')){$('grammar-document').value=state.grammar.result.version_id;return;}state.grammar=null;$('grammar-reviewed').checked=false;renderGrammar();};
-$('run-grammar').onclick=wrap(async()=>{const id=$('grammar-document').value;if(!id)throw new Error('Choose a confirmed document version.');if(grammarChosen()&&!confirm('Start a new check and discard the fixes you accepted?'))return;grammarSending=true;updateGrammarButton();try{await api('/api/grammar',{method:'POST',body:{version_id:id,language:$('grammar-language').value}});state.grammar=null;renderGrammar();$('grammar-help').textContent='Grammar check queued. Results appear here when it finishes.';await refreshJobs();}finally{grammarSending=false;updateGrammarButton();}});
-$('save-grammar').onclick=wrap(async()=>{const g=state.grammar;if(!g)return;$('save-grammar').disabled=true;try{const r=await api('/api/grammar/'+g.job+'/accept',{method:'POST',body:{reviewed:$('grammar-reviewed').checked,fixes:g.choices}});g.saved=r.version_id;state.grammar=null;$('grammar-reviewed').checked=false;renderGrammar();await refreshDocuments();await selectVersion(r.version_id);setTab('analyse');notify('Saved as a new version. Confirm its text before running checks.');}finally{updateGrammarSave();}});
-$('reviewed-revision').onchange=updateSave;
-$('acknowledge-changes').onchange=updateSave;
-document.querySelectorAll('[data-tab]').forEach(n=>n.onclick=()=>setTab(n.dataset.tab));
-$('logout').onclick=wrap(async()=>{await api('/api/logout',{method:'POST'});location.replace('/');});
-$('mobile-logout').onclick=$('logout').onclick;
-for(const id of ['upload-open','upload-inline'])$(id).onclick=()=>$('upload-dialog').showModal();
-$('upload-close').onclick=()=>$('upload-dialog').close();$('method-button').onclick=()=>$('method-dialog').showModal();$('method-close').onclick=()=>$('method-dialog').close();
-$('upload-form').onsubmit=wrap(async e=>{e.preventDefault();const file=$('upload-file').files[0];if(!file)return;if(file.size>10*1024*1024)throw new Error('Maximum upload is 10 MB.');const data=new FormData();data.append('file',file);data.append('title',$('upload-title').value);$('upload-submit').disabled=true;try{const result=await api('/api/documents',{method:'POST',body:data});$('upload-dialog').close();$('upload-form').reset();await refreshDocuments();await selectVersion(result.version_id);setTab('analyse');await refreshJobs();notify('Uploaded. Extraction is queued.');}finally{$('upload-submit').disabled=false;}});
-$('confirm-extraction').onclick=wrap(async()=>{if(!$('confirm-check').checked)throw new Error('Review the extracted text and tick the confirmation first.');await api('/api/versions/'+state.version+'/confirm',{method:'POST',body:{reviewed:true,english:true}});await selectVersion(state.version);notify('Extraction confirmed.');});
-$('similarity-check').onchange=()=>{
-  if(!$('similarity-check').checked)discardSearch();
-  updateChecks();
-};
-$('detector-check').onchange=updateChecks;
-$('search-clear').onclick=()=>{discardSearch();$('search-preview').focus();};
-$('search-queries').oninput=()=>{$('search-consent').checked=false;updateChecks();};
-$('search-consent').onchange=updateChecks;
-$('reference-select').onchange=updateChecks;
-$('source-urls').oninput=updateChecks;
-$('protected-items').oninput=saveProtected;
-$('search-preview').onclick=wrap(async()=>{
-  discardSearch();
-  const request=previewRequest;
-  const data=await api('/api/versions/'+state.version+'/search-preview');
-  if(request!==previewRequest)return;
-  if(!data.queries.length){notify('No excerpts available for this document.');return;}
-  $('search-queries').value=data.queries.map(q=>q.replace(/\s+/g,' ')).join('\n');
-  $('search-box').hidden=false;
-  $('search-preview').setAttribute('aria-expanded','true');
-  $('search-queries').focus();
-});
-function lines(id){
-  return $(id).value.split('\n').map(s=>s.trim()).filter(Boolean);
-}
-$('run-analysis').onclick=wrap(async()=>{
-  const similarity=$('similarity-check').checked;
-  const approved=similarity && state.me.web_search_configured && !$('search-box').hidden && $('search-consent').checked;
-  const queries=approved ? lines('search-queries') : [];
-  if(approved && !queries.length)throw new Error('Add an excerpt or discard the preview.');
-  if(queries.length>8 || queries.some(q=>q.length>500))throw new Error('Use up to eight lines of 500 characters each.');
-  const body={
-    version_id:state.version, detector:$('detector-check').checked, similarity,
-    reference_ids:similarity ? Array.from($('reference-select').selectedOptions,n=>n.value) : [],
-    urls:similarity ? lines('source-urls') : [],
-    search_queries:queries, search_consent:queries.length>0
-  };
-  const previewOpen=!$('search-box').hidden;
-  sending=true;
-  $('search-consent').checked=false;
-  updateChecks();
-  try{
-    await api('/api/analyses',{method:'POST',body});
-    if(previewOpen){
-      discardSearch();
-      searchNote=queries.length ? 'Excerpts were sent with that analysis only. Preview again to search in another one.'
-        : 'Those excerpts were not approved, so that analysis did not search the web.';
+  const other = unsaved(t);
+  if (other && s.state === 'new') return H('Save your other changes first', `You chose changes in the ${NAMES[other]} that are not saved yet. The ${NAMES[t]} reads the newest saved version.`) + row(B('Go back to the ' + NAMES[other], 'tab:' + other));
+  if (view.error) return H('This did not start', esc(view.error)) + row(B('Try again', 'again'), ...(t === 'fin' ? [] : [B('Go to ' + after, 'tab:' + KEYS[KEYS.indexOf(t) + 1], 'no')]));
+  if (s.state === 'failed') return H('This check stopped', esc(plain(s.error))) + row(B('Try again', 'again'));
+  if (t === 'sim' && s.state === 'new' && !view.busy) return H('Compare with your sources', 'Add the books, articles or pages you used. We look for words that match them. We do not search the web.') + `<div class="src">${sources()}</div>` + row(...(doc.sources.length ? [B(waiting() ? 'Reading your sources' : 'Start the check', 'again', 'go', waiting() ? ' disabled' : '')] : []), B('Skip this step', 'skip', 'no'));
+  if (s.state === 'new' || s.state === 'working') return H({ sim: 'Comparing with your sources', hum: 'Reading every sentence', gram: 'Checking grammar' }[t], 'We are reading the whole document' + (doc.versions > 1 ? ', with the changes you saved.' : '.')) + '<div class="bar2" aria-hidden="true"><i></i></div>' + (s.stage && !/^(Processing|Starting|Waiting for worker)/.test(s.stage) ? `<p>${esc(s.stage)}</p>` : '') + `<p class="soft">Step ${KEYS.indexOf(t) + 1} of 4${t === 'hum' ? ', the slowest one. We write a suggestion only for the sentences we point at.' : '.'} You can leave this page and come back.</p>`;
+  if (s.state === 'done') return H(NAMES[t] + ' is done', s.skipped ? 'You skipped this step.' : s.total ? `You used ${s.used} of ${many(s.total, 'suggestion')}.` : 'There was nothing to change.') + row(B('Continue to ' + after, 'tab:' + KEYS[KEYS.indexOf(t) + 1]));
+
+  const items = s.items, pick = chosen(t), c = items[view.at[t]], left = items.filter(i => !pick[i.id]?.c).length, used = using(t);
+  const miss = t === 'sim' && s.unread > 0 ? `<div class="warn">We could not read ${many(s.unread, 'source')}, so ${s.unread === 1 ? 'it was' : 'they were'} not compared.</div>` : '';
+  if (t === 'sim' && !s.checked_sources) return H('We could not read your sources', 'So nothing was compared, and there is no result. Add a file, or a link that opens without signing in.') + `<div class="src">${sources()}</div>` + row(B('Skip this step', 'skip', 'no'));
+  const head = t === 'sim' ? `<div class="score"><b>${pct(share()).replace('under ', '<')}</b><span>of your words match a source without a proper citation</span></div>`.replace('<1%', '&lt;1%') : `<h2>${t === 'hum' ? (items.length === 1 ? 'This sentence might sound like AI' : `These ${items.length} sentences might sound like AI`) : many(items.length, 'possible mistake')}</h2>`;
+  if (!items.length) return (t === 'sim' ? head + miss + `<p>We compared your text with ${many(s.checked_sources, 'source')} and found nothing to fix. Text from anywhere else would not show here.</p>` : H(t === 'hum' ? 'No stock phrases found' : 'No mistakes found', t === 'hum' ? 'We did not find a sentence to point at. This does not say who wrote the text.' : 'The checker found nothing. It can miss mistakes, so read your text once more.')) + row(B('Continue to ' + after, 'save', 'go', view.busy ? ' disabled' : ''));
+  if (!left) return head + miss + `<p><strong>${used ? `You changed ${used} of ${items.length}.` : 'You kept everything as it was.'}</strong> Tap a marked place in the text to decide again.</p>` + (used ? `<label class="tick"><input type="checkbox" data-in="tick"${view.tick ? ' checked' : ''}><span>I read these changes in the text</span></label>` : '') + row(B(view.busy ? 'Saving' : (used ? 'Save and continue to ' : 'Continue to ') + after, 'save', 'go need', view.busy || used && !view.tick ? ' disabled' : ''));
+  const nav = `<div class="pgr"><span>${view.at[t] + 1} of ${items.length}</span>${B('Previous', 'go:-1', 'lk')}${B('Next', 'go:1', 'lk')}</div>`, top = head + miss + nav;
+  const long = Math.max(700, 2 * c.original.length);
+  if (view.edit === '1') return nav + H('Write it your way') + `<label class="f">${t === 'gram' ? 'Your words' : 'Your text'}<textarea data-in="own" rows="${t === 'gram' ? 2 : 6}" maxlength="${long}">${esc(view.typed)}</textarea></label>` + (t === 'sim' ? '<p class="soft">Reworded text from a source still needs its citation.</p>' : '') + row(B('Use my version', 'own', 'go need', view.typed.trim() ? '' : ' disabled'), B('Back', 'edit:', 'no'));
+  if (pick[c.id]?.c) return top + `<p>${pick[c.id].c === 'use' ? 'You chose to change this.' : 'You kept this as it was.'}</p>` + row(B('Decide again', 'at:' + view.at[t], 'no'));
+  if (t === 'gram') {
+    const to = result(t, c), alts = c.replacements.length > 1 ? `<div class="picks" role="group" aria-label="Other suggestions">${c.replacements.map((r, i) => `<button type="button" data-do="pick:${i}" aria-pressed="${r === to}">${esc(r) || 'remove it'}</button>`).join('')}</div>` : '';
+    return top + `<p class="swap"><s>${esc(c.original)}</s> <b>${to === null ? '' : esc(to) || 'remove it'}</b></p><p>${esc(c.message)}</p>` + alts + row(...(to === null ? [B('Write it yourself', 'edit:1')] : [B('Correct it', 'use')]), B('Keep mine', 'keep', 'no')) + '<p class="soft foot">The checker can be wrong, mostly with names and technical terms.</p>';
+  }
+  if (t === 'sim') {
+    const src = `<div class="pair"><div><b>${esc(c.source_name)}</b><p>“${esc(c.source_excerpt)}”</p></div></div>` + (c.also.length ? `<p class="soft">Also similar to ${esc(c.also.join(', '))}.</p>` : '');
+    if (c.needs === 'source' || view.edit === 'src') {
+      const d = doc.sources.find(x => x.id === c.source)?.details || {}, F = (l, k, h, m) => `<label class="f">${l}<input data-in="det" maxlength="${m}" value="${esc(d[k] || '')}" placeholder="${h}"></label>`;
+      return top + `<h3>${c.kind === 'quote' ? 'Same words, no quotation marks' : 'Close to your source, no citation'}</h3><p>Tell us about <b>${esc(c.source_name)}</b>, so we can write the citation and the reference.</p><div class="dg">${F('Author', 'author', 'Surname, initials', 160)}${F('Year', 'year', '', 5)}${F('Title', 'title', '', 300)}${F('Page', 'page', 'If known', 20)}</div>` + row(B('Show the citation', 'details', 'go need', d.author ? '' : ' disabled'), B('Leave it', 'keep', 'no')) + B('Write it in your own words instead', 'edit:1', 'lk') + src;
     }
-    await refreshJobs();
-    notify('Analysis queued. Follow it in Activity.');
-  }finally{sending=false;updateChecks();}
+    if (c.kind === 'check') return top + '<h3>Only part of this is in quotation marks</h3><p>The words below match your source. Check where your quotation starts and ends.</p>' + src + row(B('Edit it', 'edit:1'), B('Leave it', 'keep', 'no'));
+    return top + `<h3>${c.kind === 'quote' ? 'Same words, no quotation marks' : 'Close to your source, no citation'}</h3><blockquote class="dot">${esc(c.to)}</blockquote>${c.long ? '<div class="warn">This is a long quotation. Most styles want it as an indented block, and your own words are usually better.</div>' : ''}<p class="soft">${c.reference ? 'We also add it to your reference list, with only the details you typed.' : 'The citation is already there.'}</p>${c.reference ? '<button type="button" class="lk" data-do="ask">Change the source details</button>' : ''}` + src + row(B(c.kind === 'quote' ? (c.reference ? 'Quote and cite' : 'Add quotation marks') : 'Add the citation', 'use'), B('Reword', 'edit:1', 'no'), B('Leave it', 'keep', 'no'));
+  }
+  return top + (c.to === null ? '<h3>No safe suggestion</h3><p>We could not write a version that surely keeps your meaning. You can change it yourself.</p>' + `<p class="soft">${esc(c.reason)} People write like this too.</p>` + row(B('Edit it', 'edit:1'), B('Keep mine', 'keep', 'no'))
+    : `<h3>A more natural way</h3><blockquote class="dot">${esc(c.to)}</blockquote>${warning(c.changes)}<p class="soft">${esc(c.reason)} People write like this too. Check that it still says what you mean.</p>` + row(B('Use this', 'use'), B('Edit it', 'edit:1', 'no'), B('Keep mine', 'keep', 'no')));
+}
+
+function draw(move) {
+  const root = q('.wk'); if (!root) return;
+  const t = view.tab, s = step(t), slip = q('.slip'), working = s.state === 'working' || view.busy && s.state === 'new', live = s.state === 'review', marks = live ? s.items : [];
+  const focus = slip.contains(document.activeElement) ? document.activeElement.dataset.do || '' : null, typing = slip.contains(document.activeElement) && /INPUT|TEXTAREA/.test(document.activeElement.tagName) && !move;
+  root.classList.toggle('scan', working);
+  const cls = { sim: 'sm', hum: 'hm', gram: 'gm' }[t];
+  const mark = (b, text) => {
+    let out = '', at = b.start; const inside = marks.filter(i => i.start >= b.start && i.end <= b.end);
+    if (!inside.length) return withItalic(b, text);
+    for (const i of inside) {
+      const c = chosen(t)[i.id]?.c, n = marks.indexOf(i), now = n === view.at[t] && !c, value = c === 'use' ? result(t, i) : i.original;
+      out += esc(doc.text.slice(at, i.start)) + `<span class="${cls}${c === 'use' ? ' ink' : c ? ' kept' : ''}${now ? ' now' : ''}" role="button" tabindex="0" data-do="at:${n}">${esc(value)}</span>`; at = i.end;
+    }
+    return out + esc(doc.text.slice(at, b.end));
+  };
+  const sheet = q('.sheet'), keep = sheet.scrollTop;
+  q('.essay').innerHTML = paper(mark, 'h1', 'h2'); sheet.scrollTop = keep;
+  if (!typing) slip.innerHTML = panel();
+  if (focus !== null && !typing) (focus && [...slip.querySelectorAll('[data-do]')].find(e => e.dataset.do === focus && !e.disabled) || slip).focus({ preventScroll: true });
+  const info = k => { const x = step(k); if (k === 'ai') return 'Off for now'; if (k === 'fin') return 'Word file'; if (x.state === 'review') { const n = x.items.filter(i => !chosen(k)[i.id]?.c).length; return n ? n + ' to look at' : using(k) ? 'Ready to save' : 'Nothing to save'; } return { done: x.skipped ? 'Skipped' : 'Done', working: 'Reading', failed: 'Stopped' }[x.state] || 'Not started'; };
+  app.querySelectorAll('.th button').forEach((b, i) => { const k = KEYS[i]; b.querySelector('small').textContent = info(k); b.className = (step(k).state === 'done' ? 'done ' : '') + (step(k).state === 'working' ? 'busy' : ''); if (k === t) b.setAttribute('aria-current', 'step'); else b.removeAttribute('aria-current'); });
+  q('.ver').textContent = KEYS.some(k => using(k)) ? 'Changes not saved yet' : `Version ${doc.versions}, saved`;
+  if (move) { const m = q('.essay .now'); if (m) { const a = m.getBoundingClientRect(), b = sheet.getBoundingClientRect(); if (a.top < b.top + 20 || a.bottom > b.bottom - 30) sheet.scrollTop += a.top - b.top - b.height * .3; } else if (working) sheet.scrollTop = 0; slip.scrollTop = 0; }
+  line(move);
+  const busy = ['sim', 'hum', 'gram'].some(k => step(k).state === 'working') || doc.final && ['queued', 'running'].includes(doc.final.state) || waiting();
+  if (busy) poll(); else clearTimeout(timer);
+}
+
+/* One thread: from the chosen tool, to the card, to the place in the essay. */
+function line(fresh) {
+  const R = q('.wk'); if (!R || !R.clientWidth) return;
+  const v = q('.thread'), P = v.querySelector('path'), E = v.querySelector('circle'), o = R.getBoundingClientRect(), at = e => { const b = e.getBoundingClientRect(); return { x: b.left - o.left, y: b.top - o.top, w: b.width, h: b.height }; };
+  const bead = q('.th [aria-current] i'), sh = at(q('.sheet')), sl = at(q('.slip')), m = q('.essay .now');
+  if (!bead || sl.y > sh.y + 40) { P.setAttribute('d', ''); E.setAttribute('r', 0); return; }
+  const b = at(bead), gx = (sh.x + sh.w + sl.x) / 2, bx = b.x + b.w / 2, ty = sh.y - 17, side = gx > bx ? 12 : -12, sy = sl.y + 40;
+  let d = `M${bx} ${b.y + b.h}V${ty - 12}Q${bx} ${ty} ${bx + side} ${ty}H${gx - side}Q${gx} ${ty} ${gx} ${ty + 12}`, r = 0;
+  if (m) { const box = m.getClientRects()[0], ed = at(q('.essay')), x = ed.x + ed.w + 12, y = (box.top + box.bottom) / 2 - o.top; if (y > sh.y + 10 && y < sh.y + sh.h - 6) { d += `V${Math.max(y, sy)}M${gx} ${y}H${x}`; E.setAttribute('cx', x); E.setAttribute('cy', y); r = 5; } else d += 'V' + sy; } else d += 'V' + sy;
+  P.setAttribute('d', d + `M${gx} ${sy}H${sl.x}`); E.setAttribute('r', r);
+  if (fresh && !calm.matches) { P.style.animation = 'none'; P.getBoundingClientRect(); P.style.animation = ''; }
+}
+
+/* ---------- profile ---------- */
+const blank = () => ({ name: '', level: '', style: 'APA', spelling: 'en-GB', protected: [] });
+function welcome() {
+  const pill = (n, a, on) => `<div class="ch">${a.map(t => `<label><input type="radio" name="${n}" class="sr" value="${esc(t)}"${t === on ? ' checked' : ''}><span>${esc(t)}</span></label>`).join('')}</div>`;
+  show(`<main class="ap lp"><div class="room"></div><div class="cone" aria-hidden="true"></div><div class="table"></div><div class="lamp" aria-hidden="true"><img src="/static/lamp.svg" alt=""></div><header class="bar"><span class="nm">Submitoo</span></header><div class="mid"><h1 class="big">Set up your profile</h1><form class="pa wf"><label class="f">Your name<input id="pn" autocomplete="name" maxlength="40"></label><fieldset><legend>Where are you in your studies?</legend>${pill('level', LEVELS)}</fieldset><div class="g2"><fieldset><legend>Citation style</legend>${pill('style', STYLES, 'APA')}</fieldset><label class="f">English spelling<select id="ps">${options(Object.entries(SPELLING), 'en-GB')}</select></label></div><p class="say" role="alert"></p><div class="row"><button class="go">Continue</button><button type="button" class="lkb" id="skip">Skip for now</button></div></form></div></main>`, 'Set up your profile');
+  const done = async data => { try { me.profile = await api('/api/profile', data, 'PUT'); go(); } catch (e) { say(e.message); } };
+  q('form').addEventListener('submit', e => { e.preventDefault(); done({ ...blank(), name: q('#pn').value, level: q('[name=level]:checked')?.value || '', style: q('[name=style]:checked').value, spelling: q('#ps').value }); });
+  q('#skip').addEventListener('click', () => done(blank()));
+}
+async function profile() {
+  const mine = ++visit, list = await api('/api/documents'); if (mine !== visit) return;
+  const p = me.profile || blank(), mail = s => 'mailto:submitoo@gmail.com?subject=' + encodeURIComponent(s);
+  show(`<main class="ap pf"><div class="room"></div><header class="bar"><a href="#/" class="dk">My documents</a><button type="button" class="me so lkb" id="out">Sign out</button></header><div class="pw"><div class="hd"><i aria-hidden="true">${initial()}</i><h1 class="big">${shown()}</h1><p>${p.level ? esc(p.level) + ', account ' : 'Account '}${esc(me.name)}</p></div>
+<div class="pa bk"><section><h2>Your details</h2><form id="pf"><label class="f">Your name<input id="pn" maxlength="40" value="${esc(p.name)}" autocomplete="name"></label><div class="g2"><label class="f">Studies<select id="pl">${options([['', 'Not set'], ...LEVELS.map(x => [x, x])], p.level)}</select></label><label class="f">Citation style<select id="pc">${options(STYLES.map(x => [x, x]), p.style)}</select></label></div><label class="f">English spelling<select id="ps">${options(Object.entries(SPELLING), p.spelling)}</select></label><label class="f">Words that must never change<input id="pw" value="${esc(p.protected.join(', '))}" placeholder="Separate them with commas"></label><p class="soft">Names, technical terms or anything else the Humanizer must keep.</p><p class="say" role="alert"></p><div class="row"><button class="go">Save</button><span class="saved" role="status"></span></div></form></section>
+<section><h2>What we keep</h2>${list.length ? `<ul class="fl">${list.map(d => `<li><span><b>${esc(d.title)}</b><small>We delete it on ${day(d.delete_on)}</small></span><button type="button" class="no" data-do="del:${d.id}">Delete now</button></li>`).join('')}</ul>` : '<p>You have no documents here.</p>'}<p>Documents are deleted seven days after you add them. We never use them to train our models.</p><p class="lk"><a href="/static/privacy.html">Read the privacy notice</a><a href="${mail('A copy of my data')}">Ask for a copy of my data</a><a href="${mail('Close my account')}">Close my account</a></p><p class="soft">To change your password, write to submitoo@gmail.com.</p></section></div></div></main>`, 'Your profile');
+  view = { name: 'profile' };
+  q('#pf').addEventListener('submit', async e => { e.preventDefault(); say(''); try { me.profile = await api('/api/profile', { name: q('#pn').value, level: q('#pl').value, style: q('#pc').value, spelling: q('#ps').value, protected: q('#pw').value.split(',').map(x => x.trim()).filter(Boolean).slice(0, 30) }, 'PUT'); await profile(); q('.saved').textContent = 'Saved'; } catch (x) { say(x.message); } });
+  q('#out').addEventListener('click', async () => { try { await api('/api/logout', {}); } catch { /* signed out anyway */ } try { sessionStorage.clear(); } catch { /* storage is off */ } location.replace('/'); });
+}
+async function profileAct(k, v, b) {
+  if (k !== 'del') return;
+  if (b.dataset.sure) { await api('/api/documents/' + v, undefined, 'DELETE'); await profile(); } else { b.dataset.sure = 1; b.textContent = 'Tap again to delete'; }
+}
+
+/* ---------- getting around ---------- */
+async function go() {
+  clearTimeout(timer); view?.watch?.disconnect(); view = null; app.onchange = app.onsubmit = null;
+  if (!me.profile) return welcome();
+  const [, page, id] = location.hash.split('/');
+  try {
+    if (page === 'profile') return await profile();
+    if (page !== 'doc' || !/^[0-9a-f]{32}$/.test(id || '')) return await home();
+    const mine = ++visit; await fetchDoc(id); if (mine !== visit) return;
+    wireSources();
+    if (doc.reviewed) work(); else { view = { name: 'read', link: false }; drawRead(); }
+  } catch (e) { show(`<main class="ap st"><div class="room"></div>${bar()}<div class="sw"><h1 class="big">This page did not open</h1><p>${esc(e.message)}</p><div class="row"><a class="go" href="#/">My documents</a></div></div></main>`); }
+}
+app.addEventListener('click', e => {
+  const b = e.target.closest('[data-do]'); if (!b || b.disabled || !view) return;
+  const i = b.dataset.do.indexOf(':'), k = i < 0 ? b.dataset.do : b.dataset.do.slice(0, i), v = i < 0 ? '' : b.dataset.do.slice(i + 1);
+  guard(() => ({ read: readAct, work: workAct, profile: profileAct }[view.name])(k, v, b));
 });
-$('rewrite-document').onchange=wrap(loadPassages);$('passage-select').onchange=choosePassage;
-$('generate-revision').onclick=wrap(async()=>{const p=state.passages[Number($('passage-select').value)];if(!p)throw new Error('Choose a passage.');await api('/api/revisions',{method:'POST',body:{version_id:$('rewrite-document').value,start:p.start,end:p.end,protected:$('protected-items').value.split('\n').map(s=>s.trim()).filter(Boolean)}});await refreshJobs();notify('Local revision queued. The original remains unchanged.');});
-$('accept-revision').onclick=wrap(async()=>{const r=await api('/api/revisions/'+state.revisionJob+'/accept',{method:'POST',body:{reviewed:$('reviewed-revision').checked,acknowledge_changes:$('acknowledge-changes').checked}});state.revision=null;await refreshDocuments();await selectVersion(r.version_id);setTab('analyse');notify('Saved as a new version. Review its extraction before analysis.');});
-$('refresh-jobs').onclick=wrap(refreshJobs);
-boot().catch(err=>notify(err.message));
-setInterval(()=>{if(state.me?.authenticated)refreshJobs().catch(()=>{});},2500);
+app.addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('span[data-do]')) { e.preventDefault(); e.target.click(); } });
+app.addEventListener('input', e => {
+  const k = e.target.dataset.in, need = q('.slip .need'); if (!k || !view) return;
+  if (k === 'tick') { view.tick = e.target.checked; need.disabled = !view.tick; }
+  if (k === 'own') { view.typed = e.target.value; need.disabled = !view.typed.trim(); }
+  if (k === 'det') { const f = [...app.querySelectorAll('[data-in=det]')].map(x => x.value.trim()); need.disabled = !(f[0] && /^((1[5-9]|20)\d\d[a-z]?|n\.d\.)$/.test(f[1]) && f[2]); }
+});
+addEventListener('hashchange', go);
+addEventListener('pageshow', e => { if (e.persisted) location.reload(); });
+(async () => {
+  try {
+    me = await api('/api/me');
+    if (!me.authenticated) { location.replace('/'); return; }
+    await go();
+  } catch (e) { app.innerHTML = `<p class="load" role="alert">${esc(e.message)}</p>`; }
+})();

@@ -135,7 +135,7 @@ def similarity_items(ex, found, data, style):
             continue
         for block in ex["blocks"]:
             a, b = max(match["start"], block["start"]), min(match["end"], block["end"])
-            if a >= b or len(tokens(text[a:b])) < 6:
+            if block["kind"] != "prose" or a >= b or len(tokens(text[a:b])) < 6:
                 continue
             around = sentence_range(ex, a, b)
             cited = is_cited(text[around[0]:around[1]], names)
@@ -224,7 +224,7 @@ def pointed_sentences(ex):
     return found
 
 
-def suggest(ex, protected, progress=lambda text: None):
+def suggest(ex, protected, progress=lambda text: None, language="en-GB"):
     """Suggestions for the pointed sentences: fixed plain replacements first, the local model only when they are not enough."""
     from .preservation import check
     from .rewriter import HARD_CHANGES, rewrite_sentence
@@ -236,11 +236,13 @@ def suggest(ex, protected, progress=lambda text: None):
         answer, plain = None, plain_words(original)
         if plain:
             changes = check(original, plain, mine)["changes"]
-            if not any(c["category"] in HARD_CHANGES for c in changes):
+            if not any(c["category"] in HARD_CHANGES for c in changes) and not grammar.adds_problems(original, plain, language):
                 answer = {"text": plain, "changes": changes, "by": "list"}
         if not answer and not unavailable and time.monotonic() - started < MODEL_BUDGET:
             try:
                 answer = rewrite_sentence(original, phrases, mine)
+                if answer and grammar.adds_problems(original, answer["text"], language):
+                    answer = None
             except ValueError as exc:
                 unavailable = str(exc)
         items.append({"id": f"h{number}", "start": start, "end": end, "original": original, "reason": reason(phrases),
@@ -365,7 +367,7 @@ def start(con, owner, doc, step):
         settings_ = {"detector": False, "similarity": True, "reference_ids": ready, "urls": links, "search_queries": [], "keep_sources": True}
     elif step == "hum":
         words = sum(len(tokens(ex["text"][a:b])) for a, b, _ in pointed_sentences(ex)[:MAX_SUGGESTIONS])
-        settings_ = {"protected": mine["protected"]}
+        settings_ = {"protected": mine["protected"], "language": mine["spelling"]}
     else:
         settings_ = {"language": mine["spelling"]}
     job = db.new_job(con, owner, version["id"], STEPS[step], settings_, words=words_to_count(con, doc, words))

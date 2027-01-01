@@ -32,7 +32,7 @@ def run(job_id):
             def progress(text):
                 with db.connection() as con:
                     con.execute("UPDATE jobs SET stage=? WHERE id=? AND state='running'", (text, job_id))
-            result = suggest(ex, cfg["protected"], progress) | {"document_sha256": ex["text_sha256"]}
+            result = suggest(ex, cfg["protected"], progress, cfg["language"]) | {"document_sha256": ex["text_sha256"]}
         elif job["kind"] == "recheck":
             from .similarity import compare
             # The same sources as before, against the newest text. Nothing is fetched again.
