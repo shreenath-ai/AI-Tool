@@ -9,7 +9,7 @@ def insert_document():
     with db.connection() as con:
         owner = con.execute('SELECT id FROM users LIMIT 1').fetchone()[0]
         document, version = db.identifier(), db.identifier()
-        con.execute('INSERT INTO documents VALUES(?,?,?,?)', (document, owner, 'Test', time.time()))
+        con.execute('INSERT INTO documents(id,owner,title,created) VALUES(?,?,?,?)', (document, owner, 'Test', time.time()))
         con.execute('INSERT INTO versions VALUES(?,?,?,?,?,?,0)', (version, document, None, 'test.txt', 'hash', time.time()))
         path = db.version_path(version)
         path.mkdir()

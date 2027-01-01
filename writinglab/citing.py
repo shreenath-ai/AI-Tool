@@ -1,0 +1,76 @@
+"""Citations and reference entries, built only from the details the student typed (and the link they added)."""
+import re
+import time
+
+STYLES = ("APA", "Harvard", "MLA", "Chicago")
+MONTHS = "January February March April May June July August September October November December".split()
+
+
+def authors(text):
+    """[(surname or organisation, initials)] from 'Hart, J. & Smith, B.' or 'World Health Organization'."""
+    text = " ".join(text.split()).strip(" .;,") + ("." if re.search(r"\b[A-Z]\.?$", text.strip()) else "")
+    pairs = re.findall(r"([^\W\d_][^,;&]*?),\s*((?:[A-Z]\.?[\s-]*)+)(?=$|[,;&]|and\b)", text)
+    if pairs and len("".join(a + b for a, b in pairs)) > .6 * len(text):
+        return [(re.sub(r"^and\s+", "", a.strip()), " ".join(x + "." for x in re.findall(r"[A-Z]", b))) for a, b in pairs]
+    people = []
+    for name in re.split(r"\s*;\s*|\s*&\s*", text):
+        turned = re.fullmatch(r"((?:[A-Z]\.\s*)+)([^\W\d_][\w'’-]+)\.?", name.strip())
+        surname, comma, given = name.partition(",")
+        plain = re.fullmatch(r"([^\W\d_][\w'’-]+) ([A-Z]{1,3})\.?", name.strip())
+        if plain:
+            people.append((plain.group(1), " ".join(x + "." for x in plain.group(2))))
+        elif turned:
+            people.append((turned.group(2), " ".join(turned.group(1).split())))
+        elif comma and given.strip():
+            people.append((surname.strip(), given.strip()))
+        elif name.strip(" ."):
+            people.append((name.strip(" ."), ""))
+    return people
+
+
+def joined(names, style):
+    """Names as they stand inside a citation."""
+    most = {"APA": 2, "Harvard": 3, "MLA": 2, "Chicago": 3}[style]
+    word = "&" if style == "APA" else "and"
+    if len(names) > most:
+        return names[0] + " et al."
+    if len(names) == 3:
+        return f"{names[0]}, {names[1]}{',' if style == 'Chicago' else ''} {word} {names[2]}"
+    return f" {word} ".join(names)
+
+
+def citation(style, details, page=True):
+    names = joined([a for a, _ in authors(details["author"])], style)
+    number = str(details.get("page") or "").strip() if page else ""
+    number = re.sub(r"^(?:pp?\.?)\s*", "", number)
+    if style == "MLA":
+        return f"({names}{' ' + number if number else ''})"
+    if style == "Chicago":
+        return f"({names} {details['year']}{', ' + number if number else ''})"
+    return f"({names}, {details['year']}{(', pp. ' if re.search('[-–,]', number) else ', p. ') + number if number else ''})"
+
+
+def reference(style, details, url=None, seen=None):
+    """{"text", "italic"} for the reference list. Nothing is filled in that the student did not type."""
+    people, title = authors(details["author"]), details["title"].strip().rstrip(".")
+    full = [f"{a}, {b}" if b else a for a, b in people]
+    day = time.localtime(seen or time.time())
+    stop = "" if title[-1:] in "?!" else "."
+    if style == "APA":
+        names = full[0] if len(full) == 1 else ", ".join(full[:-1]) + ", & " + full[-1]
+        names += "" if names.endswith(".") else "."
+        text = f"{names} ({details['year']}). {title}{stop}" + (f" {url}" if url else "")
+    elif style == "Harvard":
+        names = full[0] if len(full) == 1 else ", ".join(full[:-1]) + " and " + full[-1]
+        text = f"{names} ({details['year']}) {title}{stop}" + (f" Available at: {url} (Accessed: {day.tm_mday} {MONTHS[day.tm_mon - 1]} {day.tm_year})." if url else "")
+    else:
+        rest = [f"{b} {a}".strip() for a, b in people[1:]]
+        names = full[0] if not rest else f"{full[0]}, et al" if style == "MLA" and len(rest) > 1 else ", ".join([full[0]] + rest[:-1]) + ", and " + rest[-1]
+        names = names.rstrip(".") + "."
+        text = f"{names} {title}{stop} {details['year']}." if style == "MLA" else f"{names} {details['year']}. {title}{stop}"
+        text += f" {re.sub('^https?://', '', url) if style == 'MLA' else url}." if url else ""
+    return {"text": text, "italic": title}
+
+
+def surnames(details):
+    return [a for a, _ in authors(details["author"])]

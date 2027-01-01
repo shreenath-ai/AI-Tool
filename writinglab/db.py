@@ -19,6 +19,8 @@ CREATE TABLE IF NOT EXISTS quota(month TEXT PRIMARY KEY, reserved INTEGER NOT NU
 CREATE TABLE IF NOT EXISTS tombstones(id TEXT PRIMARY KEY, deleted REAL NOT NULL);
 CREATE TABLE IF NOT EXISTS usage(job TEXT PRIMARY KEY, owner TEXT NOT NULL, words INTEGER NOT NULL, created REAL NOT NULL);
 CREATE INDEX IF NOT EXISTS usage_owner ON usage(owner,created);
+CREATE TABLE IF NOT EXISTS flow(document TEXT PRIMARY KEY REFERENCES documents(id) ON DELETE CASCADE, data TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS profiles(owner TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE, data TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS requests(owner TEXT NOT NULL, kind TEXT NOT NULL, key TEXT NOT NULL, payload TEXT NOT NULL, job TEXT NOT NULL REFERENCES jobs(id) ON DELETE CASCADE, expires REAL NOT NULL, PRIMARY KEY(owner,kind,key));
 """
 
@@ -48,6 +50,9 @@ def init():
         # Added for open sign-up: the last sign-in, so unused accounts can be deleted. Older databases gain it here.
         if "seen" not in [r[1] for r in con.execute("PRAGMA table_info(users)")]:
             con.execute("ALTER TABLE users ADD COLUMN seen REAL")
+        # A file added only to compare with belongs to the document it was added for, and is deleted with it.
+        if "source_for" not in [r[1] for r in con.execute("PRAGMA table_info(documents)")]:
+            con.execute("ALTER TABLE documents ADD COLUMN source_for TEXT")
         con.execute("DROP TABLE IF EXISTS invites")
         con.execute("PRAGMA user_version=1")
 
@@ -73,13 +78,13 @@ def extraction(version):
 
 # The worker takes short jobs (extraction, analysis, grammar check) before Humanizer revisions, oldest first within each group.
 # A revision ties up the model for 10-30 s; an extraction takes about 1 s and should not wait behind it.
-QUEUE_PRIORITY = "CASE kind WHEN 'rewrite' THEN 1 ELSE 0 END"
+QUEUE_PRIORITY = "CASE WHEN kind IN ('rewrite','humanize') THEN 1 ELSE 0 END"
 # Cautious seconds per job, used only to tell a waiting student roughly how long the wait is.
-JOB_ESTIMATE_SECONDS = {"extract": 5, "analyse": 10, "grammar": 15, "rewrite": 30}
+JOB_ESTIMATE_SECONDS = {"extract": 5, "analyse": 10, "grammar": 15, "rewrite": 30, "humanize": 45, "recheck": 5}
 
 def queue_position(con, job):
     """Jobs that will run before this queued job, and a cautious wait estimate in whole minutes."""
-    priority = 1 if job["kind"] == "rewrite" else 0
+    priority = 1 if job["kind"] in ("rewrite", "humanize") else 0
     rows = con.execute(f"SELECT kind,count(*) FROM jobs WHERE state='running' OR (state='queued' AND cancel=0 AND id<>? AND "
                        f"({QUEUE_PRIORITY}<? OR ({QUEUE_PRIORITY}=? AND created<?))) GROUP BY kind",
                        (job["id"], priority, priority, job["created"])).fetchall()
@@ -116,7 +121,7 @@ def new_job(con, owner, version, kind, config, key=None, words=0):
         raise ValueError("QUEUE_LIMIT: At most three active jobs per user.")
     if kind == "grammar" and con.execute("SELECT 1 FROM jobs WHERE owner=? AND kind='grammar' AND state IN ('queued','running')", (owner,)).fetchone():
         raise ValueError("GRAMMAR_BUSY: Your last grammar check is still waiting or running. You can start another one when it has finished.")
-    if kind == "rewrite" and con.execute("SELECT 1 FROM jobs WHERE owner=? AND kind='rewrite' AND state IN ('queued','running')", (owner,)).fetchone():
+    if kind in ("rewrite", "humanize") and con.execute("SELECT 1 FROM jobs WHERE owner=? AND kind IN ('rewrite','humanize') AND state IN ('queued','running')", (owner,)).fetchone():
         raise ValueError("REVISION_BUSY: Your last revision is still waiting or running. You can ask for another one when it has finished.")
     if words:
         from .config import DAILY_WORDS
@@ -140,6 +145,8 @@ def delete_document(con, document):
     ledger = read_json(ledger_path) if ledger_path.exists() else {}
     ledger[document] = time.time()
     write_json(ledger_path, ledger)
+    for (source,) in con.execute("SELECT id FROM documents WHERE source_for=?", (document,)).fetchall():
+        delete_document(con, source)
     versions = [r[0] for r in con.execute("SELECT id FROM versions WHERE document=?", (document,))]
     con.execute("INSERT OR REPLACE INTO tombstones VALUES(?,?)", (document, time.time()))
     for version in versions:

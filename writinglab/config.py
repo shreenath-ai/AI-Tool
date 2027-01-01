@@ -19,6 +19,8 @@ def whole_number(name, default, low, high):
 MAX_ACCOUNTS = whole_number("WRITINGLAB_MAX_ACCOUNTS", 3, 1, 500)
 # Words each person may send to the checks (all four tools together) in any 24 hours. 0 means no limit.
 DAILY_WORDS = whole_number("WRITINGLAB_DAILY_WORDS", 0, 0, 1000000)
+# Count a document once, however many tools read it. Off until the founder decides: every check then counts its own words.
+COUNT_ONCE = whole_number("WRITINGLAB_COUNT_DOCUMENT_ONCE", 0, 0, 1) == 1
 # New accounts from one network address in any 24 hours, so one visitor cannot fill every place.
 SIGNUPS_PER_DAY = whole_number("WRITINGLAB_SIGNUPS_PER_DAY", 3, 1, 1000)
 # Student accounts not signed in to for this many days are deleted with their documents. 0 keeps them.

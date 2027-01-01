@@ -26,6 +26,18 @@ def run(job_id):
             from .rewriter import rewrite
             ex = db.extraction(job["version"])
             result = rewrite(ex["text"][cfg["start"]:cfg["end"]], cfg["protected"])
+        elif job["kind"] == "humanize":
+            from .flow import suggest
+            ex = db.extraction(job["version"])
+            def progress(text):
+                with db.connection() as con:
+                    con.execute("UPDATE jobs SET stage=? WHERE id=? AND state='running'", (text, job_id))
+            result = suggest(ex, cfg["protected"], progress) | {"document_sha256": ex["text_sha256"]}
+        elif job["kind"] == "recheck":
+            from .similarity import compare
+            # The same sources as before, against the newest text. Nothing is fetched again.
+            path = db.version_path(cfg["sources_version"]) / "sources.json"
+            result = {"similarity": compare(db.extraction(job["version"])["text"], db.read_json(path) if path.exists() else [])}
         elif job["kind"] == "grammar":
             from .grammar import check
             from .similarity import find_reference_list
@@ -77,6 +89,8 @@ def run(job_id):
                     except ValueError as exc:
                         result["errors"].append(str(exc))
                 result["similarity"] = compare(ex["text"], references)
+                if cfg.get("keep_sources"):
+                    db.write_json(db.version_path(job["version"]) / "sources.json", references)
                 result["similarity"]["discovery"] = {"queries_attempted": len(cfg["search_queries"]), "urls_attempted": len(attempted),
                     "verified_web_sources": sum(bool(r.get("verified_fetch")) for r in references), "complete_web_coverage": False}
                 if not references:

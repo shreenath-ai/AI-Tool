@@ -54,7 +54,7 @@ def run(task, payload, limits=None):
 
 
 def prefix(task):
-    return {"extract": "PARSER", "fetch": "SOURCE"}.get(task, "ISOLATED")
+    return {"extract": "PARSER", "edit": "WORD_EDIT", "fetch": "SOURCE"}.get(task, "ISOLATED")
 
 
 def extract(data, filename):
@@ -63,6 +63,12 @@ def extract(data, filename):
 
 def fetch(url):
     return run("fetch", {"url": url})
+
+
+def edit_word(data, changes, inserts):
+    """Change a Word file and read it again, both in the limited process. Returns (file, extraction)."""
+    done = run("edit", {"data": base64.b64encode(data).decode(), "changes": changes, "inserts": inserts})
+    return base64.b64decode(done["data"]), done["extraction"]
 
 
 # --- child side -----------------------------------------------------------------------------------
@@ -152,6 +158,13 @@ def _extract(payload):
     return parse(base64.b64decode(payload["data"]), payload["filename"])
 
 
+def _edit(payload):
+    from .extract import extract as parse
+    from .word import edit
+    data = edit(base64.b64decode(payload["data"]), payload["changes"], payload["inserts"])
+    return {"data": base64.b64encode(data).decode(), "extraction": parse(data, "edited.docx")}
+
+
 def _fetch(payload):
     from .sources import fetch as download
     return download(payload["url"])
@@ -186,4 +199,4 @@ def _probe(payload):
     return None
 
 
-TASKS = {"extract": _extract, "fetch": _fetch, "probe": _probe}
+TASKS = {"extract": _extract, "edit": _edit, "fetch": _fetch, "probe": _probe}

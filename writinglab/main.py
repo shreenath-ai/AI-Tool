@@ -4,7 +4,7 @@ import shutil
 import time
 from contextlib import asynccontextmanager
 from pathlib import Path
-from urllib.parse import urlsplit
+from urllib.parse import quote, urlsplit
 from argon2 import PasswordHasher
 from argon2.exceptions import VerificationError
 from fastapi import FastAPI, Request, HTTPException, UploadFile, File, Form
@@ -15,6 +15,7 @@ from pydantic import BaseModel, Field
 from . import __version__
 from . import config
 from . import db
+from . import flow
 from . import grammar
 from .config import ROOT, DATA, MODELS, MAX_BYTES, MAX_ACCOUNTS, SECURE_COOKIE, ALLOWED_HOSTS, check_deployment
 from .text import sha, tokens
@@ -138,9 +139,10 @@ def me(request: Request):
         return {"authenticated": False, "setup_required": count == 0}
     with db.connection() as con:
         words_left = db.words_left(con, account["id"])
+        profile = flow.profile(con, account["id"])
     detector = MODELS / "detector" / "manifest.json"
     return {"authenticated": True, "name": account["name"], "csrf": account["csrf"], "admin": bool(account["admin"]),
-            "daily_words": config.DAILY_WORDS or None, "words_left": words_left,
+            "profile": profile, "daily_words": config.DAILY_WORDS or None, "words_left": words_left,
             "detector": db.read_json(detector) if detector.exists() else None,
             "rewriter": db.read_json(MODELS / "rewriter.json") if (MODELS / "rewriter.json").exists() else None,
             "grammar": {"checker": "LanguageTool (local)", "variants": grammar.VARIANTS, "version": grammar.GRAMMAR_VERSION,
@@ -210,13 +212,14 @@ def logout(request: Request):
 def documents(request: Request):
     account = user(request)
     with db.connection() as con:
-        docs = [dict(r) for r in con.execute("SELECT * FROM documents WHERE owner=? ORDER BY created DESC", (account["id"],))]
+        docs = [dict(r) for r in con.execute("SELECT * FROM documents WHERE owner=? AND source_for IS NULL ORDER BY created DESC", (account["id"],))]
         for doc in docs:
+            doc["next"], doc["delete_on"] = flow.next_step(con, doc["id"]), doc["created"] + config.RETENTION_DAYS * 86400
             doc["versions"] = [dict(r) for r in con.execute("SELECT * FROM versions WHERE document=? ORDER BY created DESC", (doc["id"],))]
     return docs
 
 @app.post("/api/documents", status_code=202)
-async def upload(request: Request, file: UploadFile = File(...), title: str = Form("")):
+async def upload(request: Request, file: UploadFile = File(...), title: str = Form(""), source_for: str = Form("")):
     account = user(request, True)
     data = await file.read(MAX_BYTES + 1)
     if not data or len(data) > MAX_BYTES:
@@ -231,9 +234,13 @@ async def upload(request: Request, file: UploadFile = File(...), title: str = Fo
             con.execute("BEGIN IMMEDIATE")
             if con.execute("SELECT count(*) FROM documents WHERE owner=?", (account["id"],)).fetchone()[0] >= 30:
                 raise HTTPException(409, "STORAGE_LIMIT: Delete a document before uploading more.")
-            con.execute("INSERT INTO documents VALUES(?,?,?,?)", (doc, account["id"], (title or filename)[:160], time.time()))
+            if source_for:
+                flow.owned(con, account["id"], source_for)
+            con.execute("INSERT INTO documents(id,owner,title,created,source_for) VALUES(?,?,?,?,?)", (doc, account["id"], (title or filename)[:160], time.time(), source_for or None))
             con.execute("INSERT INTO versions VALUES(?,?,?,?,?,?,0)", (version, doc, None, filename, sha(data), time.time()))
             job = db.new_job(con, account["id"], version, "extract", {})
+            if source_for:
+                flow.add_source(con, source_for, {"id": version, "document": doc, "name": filename})
             folder.mkdir(parents=True)
             (folder / "source").write_bytes(data)
             db.audit(con, account["id"], "upload", doc)
@@ -493,6 +500,92 @@ def export_run(job_id: str, request: Request):
     row = job_detail(job_id, request)
     row.pop("owner", None)
     return Response(json.dumps(row, indent=2, ensure_ascii=False), media_type="application/json", headers={"Content-Disposition": 'attachment; filename="submitoo-run.json"'})
+
+class Profile(BaseModel):
+    name: str = Field(default="", max_length=40)
+    level: str = Field(default="", max_length=20)
+    style: str = "APA"
+    spelling: str = "en-GB"
+    protected: list[str] = Field(default_factory=list, max_length=30)
+
+@app.put("/api/profile")
+def save_profile(body: Profile, request: Request):
+    account = user(request, True)
+    with db.connection() as con:
+        return flow.save_profile(con, account["id"], body.model_dump())
+
+@app.get("/api/flow/{doc}")
+def flow_state(doc: str, request: Request):
+    account = user(request)
+    with db.connection() as con:
+        out = flow.state(con, account["id"], doc)
+        for step in out["steps"].values():
+            if step.get("queue"):
+                step["stage"] = queue_place(con, step.pop("queue"))["stage"]
+    return out
+
+class Link(BaseModel):
+    url: str = Field(min_length=8, max_length=2000, pattern=r"^https?://")
+
+@app.post("/api/flow/{doc}/links", status_code=201)
+def flow_link(doc: str, body: Link, request: Request):
+    account = user(request, True)
+    with db.connection() as con:
+        con.execute("BEGIN IMMEDIATE")
+        flow.owned(con, account["id"], doc)
+        flow.add_source(con, doc, {"id": sha(body.url)[:16], "url": body.url, "name": urlsplit(body.url).hostname or body.url})
+    return {"ok": True}
+
+@app.delete("/api/flow/{doc}/sources/{source}")
+def flow_remove_source(doc: str, source: str, request: Request):
+    account = user(request, True)
+    with db.connection() as con:
+        con.execute("BEGIN IMMEDIATE")
+        flow.owned(con, account["id"], doc)
+        flow.remove_source(con, doc, source)
+    return {"ok": True}
+
+class SourceDetails(BaseModel):
+    source: str = Field(max_length=40)
+    author: str = Field(min_length=1, max_length=160, pattern=r"\S")
+    year: str = Field(pattern=r"^((1[5-9]|20)\d\d[a-z]?|n\.d\.)$")
+    title: str = Field(min_length=1, max_length=300, pattern=r"\S")
+    page: str = Field(default="", max_length=20)
+
+@app.post("/api/flow/{doc}/details")
+def flow_details(doc: str, body: SourceDetails, request: Request):
+    account = user(request, True)
+    with db.connection() as con:
+        con.execute("BEGIN IMMEDIATE")
+        flow.owned(con, account["id"], doc)
+        flow.set_details(con, doc, body.source, body.model_dump(exclude={"source"}))
+    return {"ok": True}
+
+@app.post("/api/flow/{doc}/{step}/start", status_code=202)
+def flow_start(doc: str, step: str, request: Request):
+    account = user(request, True)
+    with db.connection() as con:
+        con.execute("BEGIN IMMEDIATE")
+        return {"job_id": flow.start(con, account["id"], doc, step)}
+
+class Choices(BaseModel):
+    reviewed: bool = False
+    version_id: str
+    choices: dict[str, dict] = Field(default_factory=dict, max_length=2000)
+
+@app.post("/api/flow/{doc}/{step}/save")
+def flow_save(doc: str, step: str, body: Choices, request: Request):
+    """Save the changes the student chose in one step as one new version."""
+    account = user(request, True)
+    return flow.save(account["id"], doc, step, body.version_id, body.choices, body.reviewed)
+
+@app.get("/api/documents/{doc}/word")
+def download_word(doc: str, request: Request):
+    account = user(request)
+    with db.connection() as con:
+        name, data = flow.word_file(con, account["id"], doc)
+    return Response(data, media_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+                    headers={"Content-Disposition": f"attachment; filename=\"submitoo.docx\"; filename*=UTF-8''{quote(name)}"})
 
 @app.delete("/api/documents/{doc_id}")
 def delete(doc_id: str, request: Request):

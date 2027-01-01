@@ -1,15 +1,85 @@
 import io
-import zipfile
+import re
 from pathlib import Path
-from defusedxml import ElementTree as ET
 from .config import MAX_BYTES, MAX_WORDS
 from .text import tokens, sha
 
 class ContentError(ValueError):
     pass
 
-NS = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
 PAGE_CONTENT_LIMIT = 4 * 1024 * 1024  # decoded bytes of drawing commands on one PDF page
+
+SENTENCE_END = re.compile(r"[.!?:][\"'\u201d\u2019)\]]*(?:\s*\[\d+\])?$")
+
+def hard_wrapped(lines):
+    """True when line breaks sit in the middle of sentences, as in text copied from a PDF."""
+    lengths = [len(x.strip()) for x in lines if len(x.strip()) > 40]
+    full = [x.strip() for x in lines if len(x.strip()) > 40]
+    return len(full) >= 4 and sorted(lengths)[len(lengths) * 9 // 10] <= 130 and sum(not SENTENCE_END.search(x) for x in full) > len(full) / 2
+
+def join_lines(lines):
+    """Put lines that were broken by the page width back together as paragraphs."""
+    usual = sorted(len(x.strip()) for x in lines if x.strip())
+    usual = usual[len(usual) * 8 // 10] if usual else 0
+    everything = " ".join(x.strip() for x in lines).casefold()
+    paragraphs, current, last = [], "", ""
+    tidy = [" ".join(raw.split()) for raw in lines]
+    for index, line in enumerate(tidy):
+        if not line:
+            if current:
+                paragraphs.append(current)
+            current = last = ""
+            continue
+        if current:
+            short = len(last) < .8 * usual
+            new_start = re.match(r"[\"'\u201c\u2018(\[]?[A-Z0-9\u2022\u2013-]", line)
+            following = tidy[index + 1] if index + 1 < len(tidy) else ""
+            # A short line without a full stop between two sentences is a heading.
+            heading = len(line) < .7 * usual and not SENTENCE_END.search(line) and SENTENCE_END.search(last) and re.match(r"[A-Z0-9\"\u201c]", following)
+            if new_start and (heading or short and (SENTENCE_END.search(last) or len(last) < .6 * usual)):
+                paragraphs.append(current)
+                current = ""
+        if not current:
+            current = line
+        elif current.endswith("-") and len(current) > 1 and current[-2].isalpha() and line[0].islower():
+            # Keep a real hyphen ("long-term"); drop it only when the joined word is used elsewhere in the text.
+            joined = (re.search(r"[^\W\d_]+-$", current).group()[:-1] + re.match(r"[^\W\d_]+", line).group()).casefold()
+            current = (current[:-1] if re.search(r"\b" + re.escape(joined) + r"\b", everything) else current) + line
+        else:
+            current += " " + line
+        last = line
+    return paragraphs + ([current] if current else [])
+
+def without_page_marks(pages):
+    """Drop page numbers, and lines that repeat at the top or bottom of most pages (running headers and footers)."""
+    edges = {}
+    shape = lambda line: re.sub(r"\d+", "#", " ".join(line.split()))
+    filled = [[x for x in page if x.strip()] for page in pages]
+    for page in filled:
+        for line in {shape(x) for x in page[:2] + page[-2:]}:
+            edges[line] = edges.get(line, 0) + 1
+    everywhere = [shape(x) for page in filled for x in page]
+    # A running header is short, sits on most pages and never appears inside the text.
+    repeated = {x for x, n in edges.items() if len(pages) >= 3 and n >= max(3, .6 * len(pages)) and len(x.split()) <= 15 and everywhere.count(x) <= n}
+    dropped = False
+    for number, page in enumerate(filled, 1):
+        for end in (0, -1, 0, -1):
+            if page and (shape(page[end]) in repeated or re.fullmatch(r"(?:page\s+)?%d(?:\s*(?:of|/)\s*\d+)?" % number, page[end].strip(), re.I)):
+                page.pop(end)
+                dropped = True
+    return filled, dropped
+
+def pdf_paragraphs(pages):
+    parts = []
+    for number, lines in enumerate(pages, 1):
+        for index, value in enumerate(join_lines(lines)):
+            # A sentence that runs over the page break belongs to one paragraph.
+            if not index and parts and not SENTENCE_END.search(parts[-1][1]) and value[:1].islower():
+                location, before, kind = parts[-1]
+                parts[-1] = (location, before + " " + value, kind)
+            else:
+                parts.append((f"page {number}", value, "prose"))
+    return parts
 
 def extract(data: bytes, filename: str):
     if len(data) > MAX_BYTES:
@@ -23,43 +93,17 @@ def extract(data: bytes, filename: str):
             raise ContentError("ENCODING_UNSUPPORTED: Save TXT as UTF-8.") from exc
         if "\x00" in text:
             raise ContentError("BINARY_CONTENT: TXT contains binary data.")
-        parts = [("line " + str(i + 1), line, "prose") for i, line in enumerate(text.splitlines()) if line.strip()]
+        lines = text.splitlines()
+        if hard_wrapped(lines):
+            parts = [("paragraph " + str(i + 1), value, "prose") for i, value in enumerate(join_lines(lines))]
+        else:
+            parts = [("line " + str(i + 1), line, "prose") for i, line in enumerate(lines) if line.strip()]
     elif suffix == ".docx":
+        from . import word
         try:
-            with zipfile.ZipFile(io.BytesIO(data)) as archive:
-                infos = archive.infolist()
-                if len(infos) > 2000 or sum(i.file_size for i in infos) > 40 * 1024 * 1024:
-                    raise ContentError("ARCHIVE_LIMIT: DOCX expands beyond safe limits.")
-                if any(i.file_size > 10 * 1024 * 1024 or i.file_size > 200 * max(i.compress_size, 1) for i in infos):
-                    raise ContentError("ARCHIVE_LIMIT: Suspicious DOCX compression ratio.")
-                root = ET.fromstring(archive.read("word/document.xml"))
-                body = root.find(NS + "body")
-                if body is None:
-                    raise ContentError("EMPTY_EXTRACTION: No document body.")
-                for tag, message in [("txbxContent", "Text boxes are unsupported; review extraction."),
-                                     ("ins", "Tracked changes detected; accept changes in Word first."),
-                                     ("del", "Tracked deletions detected; final reading needs review."),
-                                     ("drawing", "Images/drawings are excluded."),
-                                     ("object", "Embedded objects are excluded.")]:
-                    if root.find(".//" + NS + tag) is not None:
-                        warnings.append(message)
-                for name in archive.namelist():
-                    if any(s in name for s in ["footnotes.xml", "endnotes.xml", "comments.xml", "header", "footer"]):
-                        warnings.append("Notes, comments, headers and footers are excluded.")
-                        break
-                def paragraph(node):
-                    return "".join((n.text or "") if n.tag == NS + "t" else "\t" if n.tag == NS + "tab" else "\n" for n in node.iter() if n.tag in {NS + "t", NS + "tab", NS + "br"})
-                for i, node in enumerate(body):
-                    if node.tag == NS + "p":
-                        # Do not silently flatten text boxes into surrounding prose.
-                        if node.find(".//" + NS + "txbxContent") is None:
-                            parts.append((f"paragraph {i + 1}", paragraph(node), "prose"))
-                    elif node.tag == NS + "tbl":
-                        for row_i, row in enumerate(node.findall(NS + "tr")):
-                            for col_i, cell in enumerate(row.findall(NS + "tc")):
-                                parts.append((f"table {i + 1}, row {row_i + 1}, cell {col_i + 1}", paragraph(cell), "table"))
-        except ContentError:
-            raise
+            parts, warnings = word.read(data)
+        except word.WordError as exc:
+            raise ContentError(str(exc)) from exc
         except Exception as exc:
             raise ContentError("INVALID_DOCX: File is damaged, unsafe, or not DOCX.") from exc
     elif suffix == ".pdf":
@@ -70,7 +114,7 @@ def extract(data: bytes, filename: str):
                 raise ContentError("ENCRYPTED_FILE: Password-protected PDFs are unsupported.")
             if len(reader.pages) > 100:
                 raise ContentError("PAGE_LIMIT: Maximum PDF length is 100 pages.")
-            total = 0
+            total, pages = 0, []
             for i, page in enumerate(reader.pages):
                 # Text extraction time grows with a page's drawing commands; a small file can inflate
                 # into megabytes of them. Real text pages are far below this.
@@ -84,17 +128,24 @@ def extract(data: bytes, filename: str):
                 total += words
                 if total > MAX_WORDS:
                     raise ContentError(f"WORD_LIMIT: More than {MAX_WORDS} words extracted; maximum is {MAX_WORDS}.")
-                parts.append((f"page {i + 1}", text, "prose"))
-            warnings.append("PDF reading order and table structure need visual confirmation. Locations use pages and text offsets.")
-            warnings.append("PDF tables are not automatically classified; table-heavy PDFs are unsuitable for prose detection/revision in this build.")
+                pages.append(text.splitlines())
+            pages, repeated = without_page_marks(pages)
+            if repeated:
+                warnings.append("Page numbers and lines repeated on every page are left out.")
+            parts = pdf_paragraphs(pages)
+            warnings.append("A PDF does not say where paragraphs or tables start. Check the order of the text.")
         except ContentError:
             raise
         except Exception as exc:
             raise ContentError("INVALID_PDF: Cannot safely extract this PDF.") from exc
     else:
         raise ContentError("UNSUPPORTED_FORMAT: Use TXT, DOCX or a text-based PDF.")
+    return build(parts, warnings, sha(data))
+
+def build(parts, warnings, file_sha):
+    """Parts are (location, text, kind), optionally followed by a heading level and an italic phrase."""
     text, blocks = "", []
-    for location, value, kind in parts:
+    for location, value, kind, *more in parts:
         value = value.strip()
         if not value:
             continue
@@ -103,13 +154,14 @@ def extract(data: bytes, filename: str):
         start = len(text)
         text += value
         blocks.append({"id": str(len(blocks)), "location": location, "kind": kind,
-                       "start": start, "end": len(text), "words": len(tokens(value))})
+                       "start": start, "end": len(text), "words": len(tokens(value))}
+                      | ({"heading": more[0]} if more and more[0] else {}) | ({"italic": more[1]} if len(more) > 1 and more[1] else {}))
     count = len(tokens(text))
     if not count:
         raise ContentError("EMPTY_EXTRACTION: No words found. Scanned documents require OCR.")
     if count > MAX_WORDS:
         raise ContentError(f"WORD_LIMIT: {count} words extracted; maximum is {MAX_WORDS}.")
     return {"text": text, "blocks": blocks, "word_count": count, "warnings": list(dict.fromkeys(warnings)),
-            "extractor": "writinglab-extract-v1", "text_sha256": sha(text), "file_sha256": sha(data),
+            "extractor": "writinglab-extract-v2", "text_sha256": sha(text), "file_sha256": file_sha,
             "eligibility": "All extracted words count for exact similarity; only prose blocks count for detection/revision.",
             "review_required": True}

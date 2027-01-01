@@ -1,0 +1,317 @@
+"""One document through the steps: reading, checking, saving, and getting the Word file back."""
+import io
+import re
+import zipfile
+import pytest
+from writinglab import citing, config, db, flow, phrases, task, word
+from writinglab.extract import extract
+
+W = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"'
+SOURCE = "Across the sites we visited, access to reliable transport is closely linked to how much time students spend on campus, above all in the evening."
+P = lambda *runs, ppr="": f"<w:p>{ppr}" + "".join(f"<w:r>{'<w:rPr>' + f + '</w:rPr>' if f else ''}<w:t xml:space=\"preserve\">{t}</w:t></w:r>" for f, t in runs) + "</w:p>"
+
+
+def docx(body, name="word/document.xml", extra=()):
+    out = io.BytesIO()
+    with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:
+        z.writestr("_rels/.rels", '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="r1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="%s"/></Relationships>' % name)
+        z.writestr(name, f'<?xml version="1.0" encoding="UTF-8"?><w:document {W} xmlns:x="urn:other" x:keep="yes"><w:body>{body}<w:sectPr><w:pgSz w:w="11906" w:h="16838"/></w:sectPr></w:body></w:document>')
+        z.writestr("word/media/picture.png", b"\x89PNG not really")
+        for key, value in extra:
+            z.writestr(key, value)
+    return out.getvalue()
+
+
+ESSAY = docx(
+    P(("", "Transport and engagement"), ppr='<w:pPr><w:jc w:val="center"/></w:pPr>')
+    # One sentence in bold and another split over three runs, as Word does.
+    + P(("", "It is important to note that transport plays a crucial role in "), ("<w:b/>", "student life"), ("", ". Access to reliable trans"), ("", "port is closely linked to how much time "), ("<w:i/>", "students"), ("", " spend on campus. Costs &amp; fares matter."))
+    + "<w:tbl><w:tr><w:tc><w:p><w:r><w:t>Group</w:t></w:r></w:p><w:p><w:r><w:t>Size 42</w:t></w:r></w:p></w:tc></w:tr></w:tbl>"
+    + P(("", "Each of the studies were small."), ("", " The sample was 😀 small too."))
+    + P(("", "References"))
+    + P(("", "Adams, A. (2018). "), ("<w:i/>", "Buses"), ("", ". Press."), ppr='<w:pPr><w:ind w:left="720" w:hanging="720"/></w:pPr>')
+    + P(("", "Osei, K. (2019). Time to travel. Press."), ppr='<w:pPr><w:ind w:left="720" w:hanging="720"/></w:pPr>'))
+
+
+def document_xml(data, name="word/document.xml"):
+    return zipfile.ZipFile(io.BytesIO(data)).read(name).decode()
+
+
+def work(client, job):
+    with db.connection() as con:
+        con.execute("UPDATE jobs SET state='running' WHERE id=?", (job,))
+    task.run(job)
+    out = client.get("/api/jobs/" + job).json()
+    assert out["state"] in ("succeeded", "partial"), out["error"]
+    return out
+
+
+def add(client, name, data, **form):
+    response = client.post("/api/documents", files={"file": (name, data)}, data=form)
+    assert response.status_code == 202, response.text
+    work(client, response.json()["job_id"])
+    return response.json()
+
+
+def ready(client, name="essay.docx", data=ESSAY):
+    info = add(client, name, data)
+    assert client.post(f"/api/versions/{info['version_id']}/confirm", json={"reviewed": True, "english": True}).status_code == 200
+    return info["document_id"]
+
+
+def get(client, doc):
+    return client.get("/api/flow/" + doc).json()
+
+
+def run_step(client, doc, step):
+    response = client.post(f"/api/flow/{doc}/{step}/start", json={})
+    assert response.status_code == 202, response.text
+    work(client, response.json()["job_id"])
+    return get(client, doc)
+
+
+def save(client, doc, step, choices, reviewed=True, version=None):
+    return client.post(f"/api/flow/{doc}/{step}/save", json={"reviewed": reviewed, "version_id": version or get(client, doc)["version"], "choices": choices})
+
+
+def fake_grammar(monkeypatch, *pairs):
+    def check(ex, language, **_):
+        issues = []
+        for number, (old, new) in enumerate(pairs, 1):
+            at = ex["text"].index(old)
+            issues.append({"id": f"g{number}", "start": at, "end": at + len(old), "original": old, "message": "Check this.", "kind": "grammar", "rule": "X", "replacements": new})
+        return {"issues": issues, "language": language}
+    monkeypatch.setattr("writinglab.grammar.check", check)
+
+
+# --- Word files ---------------------------------------------------------------------------------
+
+def test_word_reading_covers_the_whole_file():
+    body = (P(("", "First.")) + f'<w:sdt><w:sdtPr><w:docPartObj><w:docPartGallery w:val="Table of Contents"/></w:docPartObj></w:sdtPr><w:sdtContent>{P(("", "Contents 1"))}</w:sdtContent></w:sdt>'
+            + f"<w:sdt><w:sdtContent>{P(('', 'References'))}{P(('', 'Inside a content control.'))}</w:sdtContent></w:sdt>"
+            + '<w:p><w:r><w:t>self</w:t><w:noBreakHyphen/><w:t>esteem</w:t><w:br/><w:t>next</w:t></w:r><w:del><w:r><w:delText>gone</w:delText></w:r></w:del>'
+              '<w:moveFrom><w:r><w:t>moved away</w:t></w:r></w:moveFrom><w:r><w:txbxContent><w:p><w:r><w:t>box</w:t></w:r></w:p></w:txbxContent></w:r><w:ins><w:r><w:t> added</w:t></w:r></w:ins></w:p>')
+    got = extract(docx(body, "word/document2.xml"), "a.docx")
+    assert got["text"] == "First.\n\nReferences\n\nInside a content control.\n\nself-esteem\nnext added"
+    assert any("Text boxes" in w for w in got["warnings"]) and any("Tracked" in w for w in got["warnings"]) and any("contents" in w for w in got["warnings"])
+
+
+def test_word_edit_changes_only_the_chosen_words():
+    before = extract(ESSAY, "a.docx")
+    block = next(b for b in before["blocks"] if "crucial" in before["text"][b["start"]:b["end"]])
+    text = before["text"][block["start"]:block["end"]]
+    new = text.replace("plays a crucial role in", "is important in").replace("transport is closely", "<transport> is closely").replace("Costs & fares", "Costs")
+    data = word.edit(ESSAY, {block["location"]: word.small_changes(text, new)})
+    assert extract(data, "a.docx")["text"] == before["text"].replace(text, new)
+    xml = document_xml(data)
+    assert '<w:b/></w:rPr><w:t xml:space="preserve">student life</w:t>' in xml and '<w:i/></w:rPr><w:t xml:space="preserve">students</w:t>' in xml
+    assert 'x:keep="yes"' in xml and "&lt;" in xml and "&amp;" not in xml
+    assert zipfile.ZipFile(io.BytesIO(data)).read("word/media/picture.png") == b"\x89PNG not really"
+
+
+def test_word_edit_matches_plain_editing_everywhere():
+    """Replace, delete and insert at every word of every paragraph; the file must always read back as expected."""
+    before = extract(ESSAY, "a.docx")
+    tried = 0
+    for block in before["blocks"]:
+        text = before["text"][block["start"]:block["end"]]
+        if block["kind"] != "prose":
+            continue
+        for match in list(re.finditer(r"\S+", text)):
+            for value in ("NEW", "two words", match.group() + " more"):
+                new = text[:match.start()] + value + text[match.end():]
+                data = word.edit(ESSAY, {block["location"]: word.small_changes(text, new)})
+                assert extract(data, "a.docx")["text"].split() == before["text"].replace(text, new).split()
+                tried += 1
+    assert tried > 100
+
+
+def test_unsafe_word_files_are_refused():
+    with pytest.raises(word.WordError):
+        word.walk(b'<!DOCTYPE a [<!ENTITY b "c">]><a>&b;</a>')
+
+
+def test_new_word_file_reads_back():
+    data = word.create([{"text": "A <title> & more", "style": "Title"}, {"text": "Body\x07 text\nsame paragraph."}, {"text": "Hart, J. (2021). Getting there.", "style": "Reference", "italic": "Getting there"}])
+    got = extract(data, "new.docx")
+    assert got["text"] == "A <title> & more\n\nBody text same paragraph.\n\nHart, J. (2021). Getting there."
+    assert got["blocks"][0]["heading"] == 1 and "<w:i/>" in document_xml(data)
+
+
+def test_broken_lines_become_paragraphs_again():
+    pasted = ("Engagement is widely understood as the time and effort that students\ngive to their studies. Access to reliable long-\nterm transport is closely linked to how much\n"
+              "time students spend on campus and in the library.\n\nA second paragraph starts here and runs over the end of this line\nbefore it stops in the middle of the next one.")
+    got = extract(pasted.encode(), "paste.txt")
+    assert len(got["blocks"]) == 2 and "long-term transport" in got["text"] and "students give" in got["text"]
+    # Ordinary paragraphs, one per line, are left alone.
+    assert len(extract(b"One short paragraph.\nAnother one here.\nReferences\nHart, J. (2021). Title.", "p.txt")["blocks"]) == 4
+
+
+# --- sentences, phrases and citations -----------------------------------------------------------
+
+def test_sentences_are_not_cut_at_abbreviations():
+    text = "Smith et al. (2020) found a 3.5% rise, e.g. in Leeds. “It works,” said J. Hart (p. 4). See Fig. 2. Does it? Yes!"
+    assert [text[a:b] for a, b in phrases.sentences(text)] == ["Smith et al. (2020) found a 3.5% rise, e.g. in Leeds.", "“It works,” said J. Hart (p. 4).", "See Fig. 2.", "Does it?", "Yes!"]
+
+
+@pytest.mark.parametrize("text", ["Furthermore, costs rose in 2019.", "The results were significant (p < .05).", "Students walked to campus every day.",
+                                  "The author calls it “a rich tapestry of voices” in chapter two.", "This study used a robust regression model."])
+def test_ordinary_sentences_are_not_pointed_at(text):
+    assert phrases.stock_phrases(text) == []
+
+
+@pytest.mark.parametrize("old, new", [
+    ("It is important to note that transport plays a crucial role in student life.", "Transport is important in student life."),
+    ("This essay delves into the causes of inflation.", "This essay examines the causes of inflation."),
+    ("A multifaceted and holistic approach may help.", None),
+    ("In conclusion, it can be seen that timetables matter as much as fares.", "Timetables matter as much as fares."),
+    ("This is an intricate interplay of an hour and a European law.", "This is a complex relationship of an hour and a European law."),
+])
+def test_plain_words(old, new):
+    assert phrases.stock_phrases(old)
+    assert phrases.plain_words(old) == new or new is None
+
+
+def test_citations_use_only_what_was_typed():
+    details = {"author": "Hart, J. & Smith, B.", "year": "2021", "title": "Getting to campus", "page": "4-5"}
+    assert [citing.citation(s, details) for s in citing.STYLES] == ["(Hart & Smith, 2021, pp. 4-5)", "(Hart and Smith, 2021, pp. 4-5)", "(Hart and Smith 4-5)", "(Hart and Smith 2021, 4-5)"]
+    assert citing.reference("APA", details)["text"] == "Hart, J., & Smith, B. (2021). Getting to campus."
+    assert citing.citation("APA", details | {"page": ""}) == "(Hart & Smith, 2021)"
+    assert citing.reference("APA", details | {"author": "World Health Organization"})["text"] == "World Health Organization. (2021). Getting to campus."
+
+
+# --- the whole flow -----------------------------------------------------------------------------
+
+def test_document_goes_through_every_step(owner, monkeypatch):
+    monkeypatch.setattr("writinglab.rewriter.rewrite_sentence", lambda *a, **k: None)
+    doc = ready(owner)
+    assert get(owner, doc)["steps"] == {s: {"state": "new"} for s in flow.STEPS}
+    assert owner.post(f"/api/flow/{doc}/sim/start", json={}).status_code == 409  # nothing to compare with
+    source = add(owner, "hart-2021.txt", SOURCE.encode(), source_for=doc)["version_id"]
+    assert [d["id"] for d in owner.get("/api/documents").json()] == [doc]  # a source is not one of the student's documents
+
+    found = run_step(owner, doc, "sim")["steps"]["sim"]
+    (item,) = found["items"]
+    assert item["kind"] == "quote" and item["needs"] == "source" and item["to"] is None and item["source_name"] == "hart-2021.txt"
+    assert round(found["share"]) == 24 and found["share"] == pytest.approx(100 * item["words"] / get(owner, doc)["words"])
+    assert save(owner, doc, "sim", {"s1": {}}).status_code == 422
+    assert owner.post(f"/api/flow/{doc}/details", json={"source": source, "author": "Hart, J.", "year": "2021", "title": "Getting to campus", "page": "4"}).status_code == 200
+    (item,) = get(owner, doc)["steps"]["sim"]["items"]
+    assert item["to"] == "“Access to reliable transport is closely linked to how much time students spend on campus” (Hart, 2021, p. 4)."
+    assert save(owner, doc, "sim", {"s1": {}}, reviewed=False).status_code == 422
+    assert get(owner, doc)["versions"] == 1  # nothing saved without the tick
+    assert save(owner, doc, "sim", {"s1": {}}).status_code == 200
+    now = get(owner, doc)
+    assert now["versions"] == 2 and now["steps"]["sim"]["state"] == "done" and item["to"] in now["text"]
+    assert now["text"].split("References\n\n")[1].split("\n\n") == ["Adams, A. (2018). Buses. Press.", "Hart, J. (2021). Getting to campus.", "Osei, K. (2019). Time to travel. Press."]
+
+    (item,) = run_step(owner, doc, "hum")["steps"]["hum"]["items"]
+    assert item["to"] == "Transport is important in student life."
+    assert save(owner, doc, "hum", {"h1": {}}).status_code == 200
+
+    fake_grammar(monkeypatch, ("were", ["was"]), ("small too", []))
+    items = run_step(owner, doc, "gram")["steps"]["gram"]["items"]
+    assert [i["to"] for i in items] == ["was", None]
+    assert save(owner, doc, "gram", {"g2": {}}).status_code == 422
+    assert save(owner, doc, "gram", {"g1": {"pick": "was"}, "g2": {"own": "also small"}}).status_code == 200
+
+    now = run_step(owner, doc, "final")
+    assert now["final"] == {"state": "succeeded", "share": 0} and now["versions"] == 4
+    assert owner.get("/api/documents").json()[0]["next"] == "fin"
+    response = owner.get(f"/api/documents/{doc}/word")
+    assert "essay.docx" in response.headers["content-disposition"]
+    text = extract(response.content, "a.docx")["text"]
+    assert text.startswith("Transport and engagement\n\nTransport is important in student life. “Access to reliable transport")
+    assert "Each of the studies was small. The sample was 😀 also small." in text and "Costs & fares matter." in text
+    xml = document_xml(response.content)
+    assert "<w:b/></w:rPr><w:t xml:space=\"preserve\">student life</w:t>" in xml and xml.count('w:hanging="720"') == 3
+    assert owner.get(f"/api/documents/{'0' * 32}/word").status_code == 404
+
+
+def test_reworded_text_gets_a_citation_and_a_new_reference_list(owner):
+    doc = ready(owner, "paste.txt", b"My essay\nStudents who travel long distances are less likely to take part in societies, group work and evening events. I agree with this view.")
+    source = add(owner, "lindqvist.txt", b"Students who travel long distances are less likely to join societies, group work or evening events in most cities.", source_for=doc)["version_id"]
+    run_step(owner, doc, "sim")
+    owner.put("/api/profile", json={"name": "Mira", "style": "Harvard"})
+    owner.post(f"/api/flow/{doc}/details", json={"source": source, "author": "Lindqvist, A.", "year": "2020", "title": "The commuting student", "page": ""})
+    (item,) = get(owner, doc)["steps"]["sim"]["items"]
+    assert item["kind"] == "cite" and item["to"].endswith("and evening events (Lindqvist, 2020).")
+    assert save(owner, doc, "sim", {item["id"]: {"own": "Long journeys keep students away from events (Lindqvist, 2020)."}}).status_code == 200
+    assert get(owner, doc)["text"].endswith("I agree with this view.\n\nReferences\n\nLindqvist, A. (2020) The commuting student.")
+    data = owner.get(f"/api/documents/{doc}/word").content
+    assert extract(data, "a.docx")["text"] == get(owner, doc)["text"] and "<w:i/></w:rPr><w:t xml:space=\"preserve\">The commuting student" in document_xml(data)
+
+
+def test_keeping_everything_saves_no_version(owner, monkeypatch):
+    doc = ready(owner)
+    fake_grammar(monkeypatch, ("were", ["was"]))
+    run_step(owner, doc, "gram")
+    assert save(owner, doc, "gram", {}).json()["used"] == 0
+    now = get(owner, doc)
+    assert now["versions"] == 1 and now["steps"]["gram"] == {"state": "done", "used": 0, "total": 1, "share": None, "skipped": False}
+    assert save(owner, doc, "sim", {}).status_code == 200  # skipping the comparison is allowed
+    assert get(owner, doc)["steps"]["sim"]["skipped"]
+
+
+def test_old_results_cannot_be_saved_on_a_newer_version(owner, monkeypatch):
+    doc = ready(owner)
+    old = get(owner, doc)["version"]
+    fake_grammar(monkeypatch, ("were", ["was"]))
+    run_step(owner, doc, "hum")
+    run_step(owner, doc, "gram")
+    assert save(owner, doc, "gram", {"g1": {}}).status_code == 200
+    assert save(owner, doc, "hum", {"h1": {}}, version=old).status_code == 409
+    assert get(owner, doc)["steps"]["hum"]["state"] == "new"  # read again in the newest version
+    assert save(owner, doc, "hum", {"h1": {}}).status_code == 409
+
+
+def test_other_accounts_cannot_reach_a_document(owner, client):
+    doc = ready(owner)
+    client.cookies.clear()
+    joined = client.post("/api/register", json={"name": "second", "password": "correct-test-password"})
+    assert joined.status_code == 200
+    client.headers["X-CSRF-Token"] = joined.json()["csrf"]
+    for call in (client.get("/api/flow/" + doc), client.get(f"/api/documents/{doc}/word"), client.post(f"/api/flow/{doc}/gram/start", json={}),
+                 client.post(f"/api/flow/{doc}/links", json={"url": "https://example.org/"}),
+                 client.post(f"/api/flow/{doc}/gram/save", json={"version_id": "x", "choices": {}}),
+                 client.post("/api/documents", files={"file": ("a.txt", b"words here")}, data={"source_for": doc})):
+        assert call.status_code == 404
+
+
+def test_sources_are_deleted_with_their_document(owner):
+    doc = ready(owner)
+    info = add(owner, "source.txt", SOURCE.encode(), source_for=doc)
+    assert owner.delete("/api/documents/" + doc).status_code == 200
+    with db.connection() as con:
+        assert con.execute("SELECT (SELECT count(*) FROM documents)+(SELECT count(*) FROM flow)").fetchone()[0] == 0
+    assert not db.version_path(info["version_id"]).exists() and info["document_id"] in db.read_json(config.DATA / "deletions.json")
+
+
+def test_profile(owner):
+    assert owner.get("/api/me").json()["profile"] is None
+    assert owner.put("/api/profile", json={"name": " Mira ", "level": "PhD", "style": "MLA", "spelling": "en-US", "protected": ["student engagement", " "]}).status_code == 200
+    assert owner.get("/api/me").json()["profile"] == {"name": "Mira", "level": "PhD", "style": "MLA", "spelling": "en-US", "protected": ["student engagement"]}
+    assert owner.put("/api/profile", json={"style": "Made up"}).status_code == 422
+
+
+def test_protected_words_are_never_changed():
+    ex = extract(b"It is important to note that robust design plays a crucial role in the holistic approach.", "a.txt")
+    import writinglab.rewriter as rewriter
+    original, rewriter.rewrite_sentence = rewriter.rewrite_sentence, lambda *a, **k: None
+    try:
+        assert flow.suggest(ex, ["robust design"])["items"][0]["to"] is None
+        assert flow.suggest(ex, [])["items"][0]["to"]
+    finally:
+        rewriter.rewrite_sentence = original
+
+
+@pytest.mark.parametrize("once, expected", [(False, 2), (True, 1)])
+def test_daily_words_per_document(owner, monkeypatch, once, expected):
+    monkeypatch.setattr(config, "COUNT_ONCE", once)
+    doc = ready(owner)
+    fake_grammar(monkeypatch, ("were", ["was"]))
+    add(owner, "source.txt", SOURCE.encode(), source_for=doc)
+    run_step(owner, doc, "sim")
+    run_step(owner, doc, "gram")
+    with db.connection() as con:
+        assert con.execute("SELECT sum(words) FROM usage").fetchone()[0] == expected * get(owner, doc)["words"]
