@@ -14,7 +14,7 @@ From PowerShell in this folder:
 .\start.ps1
 ```
 
-Open http://127.0.0.1:8765 and create the owner account. There is no default owner password. To stop the project's recorded services:
+Open http://127.0.0.1:8765/sign-in and create the owner account. There is no default owner password. To stop the project's recorded services:
 
 ```powershell
 .\stop.ps1

@@ -8,7 +8,7 @@ from urllib.parse import urlsplit
 from argon2 import PasswordHasher
 from argon2.exceptions import VerificationError
 from fastapi import FastAPI, Request, HTTPException, UploadFile, File, Form
-from fastapi.responses import FileResponse, JSONResponse, Response
+from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 from pydantic import BaseModel, Field
@@ -103,9 +103,20 @@ def session_response(account):
     response.set_cookie("wl_session", token, httponly=True, secure=SECURE_COOKIE, samesite="strict", max_age=8 * 3600)
     return response
 
+def signed_in(request):
+    try:
+        return user(request)
+    except HTTPException:
+        return None
+
 @app.get("/")
-def index():
-    return FileResponse(ROOT / "static" / "index.html")
+def index(request: Request):
+    """The app for someone signed in, the landing page for everyone else."""
+    return FileResponse(ROOT / "static" / ("index.html" if signed_in(request) else "landing.html"))
+
+@app.get("/sign-in")
+def sign_in_page(request: Request):
+    return RedirectResponse("/", 303) if signed_in(request) else FileResponse(ROOT / "static" / "sign-in.html")
 
 @app.get("/health")
 def health():

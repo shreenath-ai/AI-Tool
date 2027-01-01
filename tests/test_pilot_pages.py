@@ -20,10 +20,17 @@ class Page(HTMLParser):
             self.resources.append(values.get("src", values.get("href")))
 
 
+def read(client, url):
+    page = Page()
+    page.feed(client.get(url).text)
+    return page
+
+
 def test_pilot_notice_before_login(client):
-    home = Page()
-    home.feed(client.get("/").text)
-    assert home.links.count("/static/privacy.html") >= 3
+    home, signin = read(client, "/"), read(client, "/sign-in")
+    assert "story" in home.ids and "/sign-in" in home.links
+    assert "login-form" in signin.ids
+    assert "/static/privacy.html" in home.links and "/static/privacy.html" in signin.links
     response = client.get("/static/privacy.html")
     assert response.status_code == 200
     assert "Tavily" in response.text
@@ -33,7 +40,7 @@ def test_pilot_notice_before_login(client):
     notice.feed(response.text)
     assert "https://www.tavily.com/privacy" in notice.links
     assert "/" in notice.links
-    for url in home.resources + notice.resources:
+    for url in home.resources + signin.resources + notice.resources:
         assert url.startswith("/static/")
         assert client.get(url).status_code == 200
 
@@ -46,3 +53,29 @@ def test_detector_says_results_on_proprietary_models_are_unknown():
     assert page.count("ChatGPT, Claude and Gemini text are unknown") == 1
     assert "ChatGPT, Claude or Gemini" in page
     assert "ChatGPT, Claude and Gemini text are unknown" in script
+
+
+def test_someone_signed_in_goes_straight_to_the_app(owner):
+    app = read(owner, "/")
+    assert "workspace" in app.ids and "login-form" not in app.ids
+    assert app.links.count("/static/privacy.html") >= 3
+    moved = owner.get("/sign-in", follow_redirects=False)
+    assert moved.status_code == 303 and moved.headers["location"] == "/"
+    owner.post("/api/logout")
+    assert "story" in read(owner, "/").ids
+    assert "login-form" in read(owner, "/sign-in").ids
+
+
+def test_public_pages_load_nothing_from_other_sites_and_fit_the_security_rules():
+    import re
+    from pathlib import Path
+    root = Path(__file__).resolve().parents[1] / "static"
+    for name in ("landing.html", "sign-in.html"):
+        page = (root / name).read_text(encoding="utf-8")
+        assert not re.search(r"<style|\sstyle=|\son[a-z]+=|<script(?! defer src=)", page), name
+    for name in ("landing.html", "sign-in.html", "fonts.css", "landing.css", "sign-in.css", "landing.js", "library-scene.js", "sign-in.js"):
+        assert not re.search(r"https?://", (root / name).read_text(encoding="utf-8")), name
+    fonts = re.findall(r"url\('/static/([^']+)'\)", (root / "fonts.css").read_text(encoding="utf-8"))
+    assert fonts and all((root / font).is_file() for font in fonts)
+    # Without the script the form must not put a password in the address bar.
+    assert 'method="post"' in (root / "sign-in.html").read_text(encoding="utf-8")

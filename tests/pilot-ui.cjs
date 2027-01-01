@@ -4,6 +4,8 @@ const { chromium } = require('playwright');
 const assert = require('node:assert/strict');
 const path = require('node:path');
 const origin = 'http://127.0.0.1:18765';
+// The same rules the server sends, so a blocked style, font or script fails here too.
+const csp = /"Content-Security-Policy"\] = "([^"]+)"/.exec(require('node:fs').readFileSync(path.join(__dirname,'../writinglab/main.py'),'utf8'))[1];
 const text = 'The sample contained two groups. Researchers compared both results after the survey.';
 const docs = ['A','B'].map(id => ({
   id, created:1700000000, title:'Sample draft '+id, versions:[{id, reviewed:true}]
@@ -13,9 +15,10 @@ async function run(browser) {
   const page = await browser.newPage({viewport:{width:1366,height:840}});
   page.setDefaultTimeout(4000);
   const errors = [], sent = [];
-  let configured = true, signedIn = true, expired = false, detector = {id:'test',version:'1',limitations:[]};
+  let configured = true, signedIn = true, expired = false, setup = false, detector = {id:'test',version:'1',limitations:[]};
   let delayPreview;
   page.on('pageerror', e => errors.push(e.message));
+  page.on('console', m => { if (/Content Security Policy/i.test(m.text())) errors.push(m.text()); });
   await page.route('**/*', async route => {
     const req = route.request();
     const url = new URL(req.url());
@@ -24,13 +27,19 @@ async function run(browser) {
       return route.abort();
     }
     const key = url.pathname;
-    if (['/','/static/app.css','/static/app.js','/static/privacy.html'].includes(key)) {
-      return route.fulfill({path:path.join(__dirname,'..',key==='/'?'static/index.html':key.slice(1))});
+    const pages = {'/':signedIn?'static/index.html':'static/landing.html','/sign-in':'static/sign-in.html'};
+    if (pages[key] || /^\/static\/[a-z/-]+\.(css|js|html|woff2)$/.test(key)) {
+      return route.fulfill({path:path.join(__dirname,'..',pages[key]||key.slice(1)),headers:{'Content-Security-Policy':csp}});
     }
     let json;
-    if (key==='/api/me') json={authenticated:signedIn,name:'Tester',detector,web_search_configured:configured,grammar:{version:'test',variants:{'en-GB':'British English','en-US':'American English'},disabled_rules:{EN_QUOTES:'curly quotes'},disabled_categories:{}}};
+    if (key==='/api/me') json={authenticated:signedIn,setup_required:setup,name:'Tester',detector,web_search_configured:configured,grammar:{version:'test',variants:{'en-GB':'British English','en-US':'American English'},disabled_rules:{EN_QUOTES:'curly quotes'},disabled_categories:{}}};
     else if (key==='/api/documents') json=docs;
     else if (key==='/api/logout') { signedIn=false; json={}; }
+    else if (['/api/login','/api/register','/api/setup'].includes(key)) {
+      const body=req.postDataJSON(); sent.push({key,...body});
+      if (body.password!=='right-test-password') return route.fulfill({status:401,json:{detail:'Invalid name or password.'}});
+      signedIn=true; json={ok:true,csrf:'test'};
+    }
     else if (key==='/api/jobs' && expired) {
       signedIn=false;
       return route.fulfill({status:401,json:{detail:'AUTH_REQUIRED: Sign in to continue.'}});
@@ -165,9 +174,69 @@ async function run(browser) {
   assert(await page.locator('#upload-dialog .privacy-link').isVisible());
   await click('upload-close');
   await click('mobile-logout');
-  await page.locator('#auth .privacy-link').waitFor();
-  await checkWidth();
+  // Signing out shows the landing page; its buttons open the sign-in page, then the app.
+  await button('story').waitFor();
+  for(const width of [320,390,820,1280]){
+    await page.setViewportSize({width,height:844});
+    await checkWidth();
+  }
+  for(const choice of ['Grammar','Similarity','Humanizer','AI check']) assert.equal(await page.locator('nav').getByText(choice,{exact:true}).count(),1);
+  await page.emulateMedia({reducedMotion:'reduce'});
+  await page.reload();
+  await button('story').evaluate(n=>{n.scrollTop=.43*(n.scrollHeight-n.clientHeight);});
+  for(const word of ['leave','in evening.','have missed']) await page.getByRole('button',{name:word,exact:true}).click();
+  await page.getByText('That is all three, and it is still your essay.').waitFor();
+  await button('story').evaluate(n=>{n.scrollTop=.7*(n.scrollHeight-n.clientHeight);});
+  await page.getByRole('button',{name:'Use this'}).click();
+  await page.getByText('Changed, because you said yes.').waitFor();
+  await page.getByRole('button',{name:'Go back to mine'}).click();
+  await page.getByText('Your sentence stays as it is.').waitFor();
+  await page.locator('header a').click();
+  await page.waitForURL('**/sign-in');
+  for(const width of [320,390,820,1280]){
+    await page.setViewportSize({width,height:844});
+    await checkWidth();
+  }
   assert.equal(await page.locator('#auth .privacy-link').getAttribute('href'),'/static/privacy.html');
+  const count=sent.length;
+  await button('account-name').fill('tester');
+  await button('password').fill('short');
+  await click('login-button');
+  assert.match(await button('auth-error').textContent(),/at least 12/);
+  assert.equal(sent.length,count);
+  await button('password').fill('wrong-test-password');
+  await click('login-button');
+  await button('auth-error').filter({hasText:'Invalid name or password.'}).waitFor();
+  assert.equal(await button('account-name').inputValue(),'tester');
+  assert.equal(await button('password').inputValue(),'');
+  await button('password').fill('right-test-password');
+  await click('login-button');
+  await button('workspace').waitFor();
+  assert.deepEqual(sent.at(-1),{key:'/api/login',name:'tester',password:'right-test-password',invite:''});
+  // Joining needs the invitation code; an error keeps it. With motion on, the page opens into the app.
+  signedIn=false;
+  await page.emulateMedia({reducedMotion:'no-preference'});
+  await page.goto(origin+'/sign-in#join');
+  await button('account-name').fill('newcomer');
+  await button('password').fill('right-test-password');
+  await click('login-button');
+  assert.match(await button('auth-error').textContent(),/invitation code/);
+  await button('invite-code').fill(' code ');
+  await click('login-button');
+  await button('workspace').waitFor();
+  assert.deepEqual(sent.at(-1),{key:'/api/register',name:'newcomer',password:'right-test-password',invite:'code'});
+  // A new installation asks for the owner account and offers no invitation.
+  signedIn=false; setup=true;
+  await page.goto(origin+'/sign-in');
+  await page.getByRole('button',{name:'Create owner account'}).waitFor();
+  assert(await button('invite-row').isHidden() && await button('swap-row').isHidden());
+  await button('account-name').fill('owner');
+  await button('password').fill('right-test-password');
+  await click('login-button');
+  await button('workspace').waitFor();
+  assert.equal(sent.at(-1).key,'/api/setup');
+  setup=false;
+  await page.setViewportSize({width:390,height:844});
   await page.goto(origin+'/static/privacy.html');
   await page.getByRole('heading',{name:'Privacy and your documents'}).waitFor();
   await checkWidth();
@@ -179,7 +248,7 @@ async function run(browser) {
   await page.locator('#auth-error').filter({hasText:'session expired'}).waitFor();
   expired=false;
   // Without a trained detector the check stays visible but cannot be chosen.
-  assert(await button('workspace').isHidden());
+  assert.equal(await button('workspace').count(),0);
   signedIn=true;
   detector=null;
   await page.goto(origin);

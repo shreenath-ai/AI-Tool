@@ -59,7 +59,7 @@ For safety, the owner account can only be created from the server itself. From y
 ssh -L 8765:127.0.0.1:8765 ubuntu@<server-ip>
 ```
 
-While it is open, go to http://127.0.0.1:8765 in your browser and create the owner account. Then sign in at `https://<your host name>` and create invitations from **Activity & exports**.
+While it is open, go to http://127.0.0.1:8765/sign-in in your browser and create the owner account. Then sign in at `https://<your host name>` and create invitations from **Activity & exports**.
 
 ## Not done by this kit
 

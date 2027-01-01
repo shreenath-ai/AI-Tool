@@ -14,7 +14,7 @@ async function api(path, options={}){
    $('workspace').hidden=true;
    document.querySelectorAll('dialog[open]').forEach(dialog=>dialog.close());
    try{sessionStorage.setItem('wl-expired','1');}catch{}
-   location.reload();
+   location.replace('/sign-in');
    throw new Error('Your session expired. Please sign in again.');
  }
  const body=await response.json();
@@ -24,8 +24,7 @@ async function api(path, options={}){
 function wrap(fn){return async event=>{try{await fn(event);}catch(error){notify(error.message);}};}
 function setTab(tab){state.tab=tab;for(const name of ['analyse','grammar','rewrite','activity'])$(name+'-tab').hidden=name!==tab;document.querySelectorAll('[data-tab]').forEach(n=>n.classList.toggle('active',n.dataset.tab===tab));const titles={analyse:['Analyse writing','Review your draft','Check the extracted text, then choose which analyses to run.'],grammar:['Grammar','Check grammar and spelling','Accept the suggestions you agree with, then save them as a new version.'],rewrite:['Humanizer','Revise a passage','Compare the suggestion with your draft before saving a new version.'],activity:['Activity & exports','Activity and exports','Review processing states, model versions, and downloadable evidence.']};$('page-crumb').textContent=titles[tab][0];$('page-title').textContent=titles[tab][1];$('page-description').textContent=titles[tab][2];}
 async function boot(){
- state.me=await api('/api/me');$('auth').hidden=state.me.authenticated;$('workspace').hidden=!state.me.authenticated;
- if(!state.me.authenticated){$('auth-title').textContent=state.me.setup_required?'Make this lab yours.':'Welcome back.';$('auth-description').textContent=state.me.setup_required?'Create the owner account on this computer.':'Sign in to pick up where you left off.';$('login-button').textContent=state.me.setup_required?'Create private workspace':'Open workspace';$('register-toggle').hidden=state.me.setup_required;let expired=false;try{expired=sessionStorage.getItem('wl-expired')==='1';sessionStorage.removeItem('wl-expired');}catch{}if(expired)$('auth-error').textContent='Your session expired, so the page was cleared. Sign in again to continue.';return;}
+ state.me=await api('/api/me');if(!state.me.authenticated){let expired=false;try{expired=sessionStorage.getItem('wl-expired')==='1';}catch{}location.replace(expired?'/sign-in':'/');return;}$('workspace').hidden=false;
  $('account-label').textContent=state.me.name;$('avatar').textContent=state.me.name[0].toUpperCase();$('create-invite').hidden=!state.me.admin;
  renderModels(); grammarLanguages(); updateChecks(); await refreshDocuments();renderGrammar();await refreshJobs();
 }
@@ -292,10 +291,7 @@ $('save-grammar').onclick=wrap(async()=>{const g=state.grammar;if(!g)return;$('s
 $('reviewed-revision').onchange=updateSave;
 $('acknowledge-changes').onchange=updateSave;
 document.querySelectorAll('[data-tab]').forEach(n=>n.onclick=()=>setTab(n.dataset.tab));
-let registration=false;
-$('register-toggle').onclick=()=>{registration=!registration;$('invite-label').hidden=!registration;$('auth-title').textContent=registration?'Join the private pilot.':'Welcome back.';$('login-button').textContent=registration?'Create invited account':'Open workspace';$('register-toggle').textContent=registration?'Already have an account?':'Have an invitation?';};
-$('login-form').onsubmit=async e=>{e.preventDefault();$('auth-error').textContent='';$('login-button').disabled=true;try{await api(state.me.setup_required?'/api/setup':registration?'/api/register':'/api/login',{method:'POST',body:{name:$('account-name').value,password:$('password').value,invite:$('invite-code').value}});$('password').value='';await boot();}catch(err){$('auth-error').textContent=err.message;}finally{$('login-button').disabled=false;}};
-$('logout').onclick=wrap(async()=>{await api('/api/logout',{method:'POST'});location.reload();});
+$('logout').onclick=wrap(async()=>{await api('/api/logout',{method:'POST'});location.replace('/');});
 $('mobile-logout').onclick=$('logout').onclick;
 for(const id of ['upload-open','upload-inline'])$(id).onclick=()=>$('upload-dialog').showModal();
 $('upload-close').onclick=()=>$('upload-dialog').close();$('method-button').onclick=()=>$('method-dialog').showModal();$('method-close').onclick=()=>$('method-dialog').close();

@@ -67,7 +67,7 @@ try {
     if ($Online) {
         $problems = @()
         $accounts = [int](& $python -c "import sqlite3,sys; print(sqlite3.connect(sys.argv[1]).execute('SELECT count(*) FROM users').fetchone()[0])" (Join-Path $data 'writinglab.sqlite3'))
-        if ($accounts -lt 1) { $problems += 'Create the owner account first: run this script without -Online and open http://127.0.0.1:8765.' }
+        if ($accounts -lt 1) { $problems += 'Create the owner account first: run this script without -Online and open http://127.0.0.1:8765/sign-in.' }
         $notice = Get-Content -LiteralPath (Join-Path $root 'static\privacy.html') -Raw
         if ($notice -match '(?i)draft for review|local research build|\[(operator name|contact email|beta end date)\]') { $problems += 'static\privacy.html is still a draft. Add the operator, contact address and beta end date.' }
         if (-not (Test-Path -LiteralPath (Join-Path $root 'models\languagetool\manifest.json'))) { $problems += 'The grammar checker is not installed.' }

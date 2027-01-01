@@ -7,7 +7,7 @@ Decided 31 December 2026: start the invited student test from this PC, and move 
 `start-beta.ps1 -Online` refuses to start until the first three are done.
 
 1. `static/privacy.html` is final: operator, contact address, beta end date, this PC in Germany as the hosting place, and Cloudflare as the service that carries the traffic (it decrypts and re-encrypts it on the way, so it could technically see it).
-2. The owner account exists: run the script without `-Online` and create it at http://127.0.0.1:8765.
+2. The owner account exists: run the script without `-Online` and open http://127.0.0.1:8765, press **Sign in** and create it there.
 3. `tools\cloudflared.exe` is the checked version: 2026.12.2, `cloudflared-windows-amd64.exe`, SHA-256 `6957105acaf646bd45a85f651057bde93738a7124dc41d6324f8abfe530a7264`, from https://github.com/cloudflare/cloudflared/releases.
 4. The PC is plugged in, does not sleep, and its lid stays open.
 
