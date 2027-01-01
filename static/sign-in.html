@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="en">
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Sign in · Submitoo</title><meta name="description" content="Sign in to Submitoo or use your invitation."><link rel="stylesheet" href="/static/fonts.css"><link rel="stylesheet" href="/static/sign-in.css"><script defer src="/static/library-scene.js"></script><script defer src="/static/sign-in.js"></script></head>
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Sign in · Submitoo</title><meta name="description" content="Sign in to Submitoo or create a free account."><link rel="stylesheet" href="/static/fonts.css"><link rel="stylesheet" href="/static/sign-in.css"><script defer src="/static/library-scene.js"></script><script defer src="/static/sign-in.js"></script></head>
 <body>
 <main id="auth" class="pg la li back">
 <div class="room" id="room"><canvas class="lib" id="scene" aria-hidden="true"></canvas>
@@ -11,14 +11,13 @@
 <div class="paper"><form id="login-form" method="post" action="/sign-in" novalidate>
 <h2 class="sr" id="form-title">Sign in</h2>
 <div class="fl"><label for="account-name">Account name</label><input id="account-name" class="f" type="text" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="50"></div>
-<div class="fl" id="invite-row" hidden><label for="invite-code">Invitation code</label><input id="invite-code" class="f" type="text" autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="200"></div>
 <div class="fl"><label for="password">Password</label><button type="button" class="t pk" id="peek" aria-controls="password">Show</button><input id="password" class="f" type="password" autocomplete="current-password" autocapitalize="none" spellcheck="false" maxlength="128"></div>
 <p class="small left" id="password-help" hidden>At least 12 characters</p>
 <div class="ers"><p role="alert" class="er" id="auth-error"></p></div>
 <div class="btn"><button class="go" id="login-button" type="submit">Sign in</button></div>
-<p class="small" id="forgot">Forgot your password? Ask the person who invited you.</p>
+<p class="small" id="forgot">Forgot your password? Write to submitoo@gmail.com from the address you want us to reply to.</p>
 <p class="small"><span id="privacy-lead" hidden>Before you join, read the </span><a class="privacy-link" href="/static/privacy.html" target="_blank" rel="noopener noreferrer">Privacy notice<span class="sr"> (opens in a new tab)</span></a></p>
-<p class="small" id="swap-row"><span id="swap-lead">Have an invitation? </span><button type="button" class="t" id="register-toggle">Create your account</button></p>
+<p class="small" id="swap-row"><span id="swap-lead">New to Submitoo? </span><button type="button" class="t" id="register-toggle">Create your account</button></p>
 </form></div></div><div class="wash"></div>
 </main>
 </body></html>

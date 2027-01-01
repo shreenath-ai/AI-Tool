@@ -112,7 +112,8 @@ def start_services(args):
     (QA / 'model.key').write_text(key)
     env = os.environ.copy()
     env.update(WRITINGLAB_DATA=str(QA), WRITINGLAB_MODELS=str(args.models), WRITINGLAB_LLAMA_URL=f'http://127.0.0.1:{MODEL_PORT}',
-               WRITINGLAB_MAX_ACCOUNTS=str(sum(args.students) + args.late * len(args.students) + 5))  # every run adds new accounts
+               WRITINGLAB_MAX_ACCOUNTS=str(sum(args.students) + args.late * len(args.students) + 5),  # every run adds new accounts
+               WRITINGLAB_SIGNUPS_PER_DAY='1000', WRITINGLAB_HUMANIZER='1')  # all load-test students share one address
     commands = [('model', [str(args.llama_server), '-m', str(args.models / 'qwen2.5-1.5b-instruct-q4_k_m.gguf'), '--host', '127.0.0.1',
                            '--port', str(MODEL_PORT), '-t', str(len(args.cpus)), '-c', '4096', '-ngl', '0', '--parallel', '1',
                            '--api-key-file', str(QA / 'model.key'), '--log-disable']),
@@ -209,14 +210,14 @@ class MemoryWatch(threading.Thread):
 # ---------- one student ----------
 
 class Student(threading.Thread):
-    def __init__(self, index, run_id, invite, start_gate, release=None):
+    def __init__(self, index, run_id, start_gate, release=None):
         super().__init__(daemon=True)
         self.index, self.gate, self.release = index, start_gate, release
         self.prefix = 'late_' if release else ''
         self.rng = random.Random(f'{run_id}-{index}')
         # Register before the clock starts: accounts are set up one by one, not measured.
         self.client = httpx.Client(base_url=BASE, headers={'Origin': BASE}, timeout=300, trust_env=False)
-        session = self.client.post('/api/register', json={'name': f'qa_load_{run_id}_{index}', 'password': 'synthetic-load-test-only', 'invite': invite})
+        session = self.client.post('/api/register', json={'name': f'qa_load_{run_id}_{index}', 'password': 'synthetic-load-test-only'})
         session.raise_for_status()
         self.client.headers['X-CSRF-Token'] = session.json()['csrf']
         self.steps, self.problem = [], None
@@ -304,11 +305,10 @@ def summary(values):
 def run_once(n, services, cpus, owner, late=0):
     run_id = secrets.token_hex(3)
     load = other_load(services, cpus)
-    invites = [owner.post('/api/invites').raise_for_status().json()['invite'] for _ in range(n + late)]
     gate = threading.Barrier(n + late + 1)
     release = threading.Event()
-    students = [Student(i, run_id, invites[i], gate) for i in range(n)]
-    latecomers = [Student(n + i, run_id, invites[n + i], gate, release) for i in range(late)]
+    students = [Student(i, run_id, gate) for i in range(n)]
+    latecomers = [Student(n + i, run_id, gate, release) for i in range(late)]
 
     def release_when_half_revisions_wait():
         # Late students start once half of the main group has asked for its revision.

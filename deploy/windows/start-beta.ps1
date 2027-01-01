@@ -1,15 +1,15 @@
 <#
-Runs the small student test from this PC, separate from the everyday app started by start.ps1.
+Runs Submitoo for the public from this PC, separate from the everyday app started by start.ps1.
 
   .\deploy\windows\start-beta.ps1                     prepare on this PC only (create the owner account, try it)
-  .\deploy\windows\start-beta.ps1 -Online -MaxAccounts 11    open a public Cloudflare quick tunnel
+  .\deploy\windows\start-beta.ps1 -Online                  open a public Cloudflare quick tunnel (31 accounts: owner + 30)
   .\stop.ps1 -Beta                                    stop everything, including the public link
 
 It keeps its own database and settings in runtime\beta, never loads the detector, and keeps web search off.
 The Humanizer is not part of this version: it and its language model start only with -Humanizer.
 See deploy\windows\README.md.
 #>
-param([switch]$Online, [ValidateRange(1,500)][int]$MaxAccounts = 3, [ValidateRange(0,1000)][int]$DailyRevisions = 20, [switch]$Humanizer)
+param([switch]$Online, [ValidateRange(1,500)][int]$MaxAccounts = 31, [ValidateRange(0,1000000)][int]$DailyWords = 5000, [switch]$Humanizer)
 $ErrorActionPreference = 'Stop'
 $root = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..\..'))
 $python = Join-Path $root '.venv\Scripts\python.exe'
@@ -35,7 +35,7 @@ $settings = @{
     WRITINGLAB_DATA = $data; WRITINGLAB_MODELS = $models; WRITINGLAB_SECURE_COOKIE = '1'
     WRITINGLAB_ALLOWED_HOSTS = '127.0.0.1,localhost'; WRITINGLAB_MAX_ACCOUNTS = "$MaxAccounts"
     WRITINGLAB_HUMANIZER = $(if ($Humanizer) { '1' } else { '0' })
-    WRITINGLAB_DAILY_REVISIONS = "$DailyRevisions"; TAVILY_API_KEY = $null
+    WRITINGLAB_DAILY_WORDS = "$DailyWords"; TAVILY_API_KEY = $null
     WRITINGLAB_LLAMA_URL = $null; WRITINGLAB_GRAMMAR_URL = $null
 }
 $before = @{}
@@ -71,7 +71,7 @@ try {
         $accounts = [int](& $python -c "import sqlite3,sys; print(sqlite3.connect(sys.argv[1]).execute('SELECT count(*) FROM users').fetchone()[0])" (Join-Path $data 'writinglab.sqlite3'))
         if ($accounts -lt 1) { $problems += 'Create the owner account first: run this script without -Online and open http://127.0.0.1:8765/sign-in.' }
         $notice = Get-Content -LiteralPath (Join-Path $root 'static\privacy.html') -Raw
-        if ($notice -match '(?i)draft for review|local research build|\[(operator name|contact email|beta end date)\]') { $problems += 'static\privacy.html is still a draft. Add the operator, contact address and beta end date.' }
+        if ($notice -match '(?i)draft for review|local research build|\[(operator name|contact email|beta end date)\]') { $problems += 'static\privacy.html is still a draft. Add the operator and contact address.' }
         if (-not (Test-Path -LiteralPath (Join-Path $root 'models\languagetool\manifest.json'))) { $problems += 'The grammar checker is not installed.' }
         if (-not (Test-Path -LiteralPath $tunnelExe)) { $problems += 'tools\cloudflared.exe is missing (see deploy\windows\README.md).' }
         elseif ((Get-FileHash -LiteralPath $tunnelExe -Algorithm SHA256).Hash -ne $tunnelSha) { $problems += 'tools\cloudflared.exe is not the checked version.' }
@@ -135,7 +135,7 @@ try {
     foreach ($name in $before.Keys) { [Environment]::SetEnvironmentVariable($name, $before[$name]) }
 }
 
-Write-Output "Student test running: $address"
+Write-Output "Submitoo running: $address"
 if ($Online) {
     Write-Output 'Anyone with this link can reach the sign-in page. It stops working when this PC sleeps, and changes on every start.'
 } else {

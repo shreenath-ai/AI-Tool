@@ -1,6 +1,6 @@
 # Student test from the founder's PC
 
-Decided 31 December 2026: start the invited student test from this PC, and move to the Oracle server later. A free Cloudflare quick tunnel gives the app an `https://….trycloudflare.com` address; nothing is opened on the home router.
+Decided 1 January 2027: Submitoo goes live for the public from this PC, with open sign-up (no invitation codes). Oracle refused the sign-up; a free server later is undecided. A free Cloudflare quick tunnel gives the app an `https://….trycloudflare.com` address; nothing is opened on the home router.
 
 ## Before going online
 
@@ -17,11 +17,11 @@ Decided 31 December 2026: start the invited student test from this PC, and move 
 .\stop.ps1                                                  # the everyday app uses the same ports
 .\deploy\windows\start-beta.ps1                             # this PC only
 .\stop.ps1 -Beta
-.\deploy\windows\start-beta.ps1 -Online -MaxAccounts 11     # public link; 11 = owner + 10 students
+.\deploy\windows\start-beta.ps1 -Online                     # public link; 31 accounts = owner + 30 (-MaxAccounts to change)
 .\stop.ps1 -Beta                                            # closes the link too
 ```
 
-The script checks through the public link that owner setup and cross-site requests are refused, and closes everything if a check fails. Test data stays in `runtime\beta`, apart from the everyday app. The detector is never loaded (the page shows "Not trained yet") and web search stays off. Each student gets 20 Humanizer revisions a day (`-DailyRevisions`).
+The script checks through the public link that owner setup and cross-site requests are refused, and closes everything if a check fails. Test data stays in `runtime\beta`, apart from the everyday app. The detector is never loaded (the page shows "Not trained yet") and web search stays off. Each person except the owner can check 5,000 words in any 24 hours, all tools together (`-DailyWords`). Anyone can sign up while there is room, at most 3 new accounts per network address a day. Student accounts with no sign-in for 12 months are deleted with their documents.
 
 ## Look after accounts
 

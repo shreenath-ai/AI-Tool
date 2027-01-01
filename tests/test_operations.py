@@ -75,9 +75,8 @@ def test_request_size_checked_before_parsing(client):
 def add_student(owner, name='student'):
     from fastapi.testclient import TestClient
     from writinglab.main import app
-    code = owner.post('/api/invites').json()['invite']
     student = TestClient(app, headers={'Origin': 'http://testserver'})
-    student.headers['X-CSRF-Token'] = student.post('/api/register', json={'name': name, 'password': 'synthetic-student-pass', 'invite': code}).json()['csrf']
+    student.headers['X-CSRF-Token'] = student.post('/api/register', json={'name': name, 'password': 'synthetic-student-pass'}).json()['csrf']
     return student
 
 def test_deleted_account_is_gone_and_stays_gone_after_a_restore(owner, isolated, monkeypatch):
@@ -149,3 +148,22 @@ def test_cancelled_job_does_not_return_to_the_line(owner):
 
 def test_api_description_is_not_public(client):
     assert {client.get(p).status_code for p in ('/docs', '/redoc', '/openapi.json')} == {404}
+
+
+def test_accounts_unused_for_a_year_are_deleted_but_never_the_owner(owner, isolated, monkeypatch):
+    from writinglab import maintenance
+    monkeypatch.setattr(maintenance, 'DATA', isolated)
+    monkeypatch.setattr(maintenance, 'INACTIVE_DAYS', 365)
+    active, idle = add_student(owner, 'active'), add_student(owner, 'idle')
+    idle.post('/api/documents', files={'file': ('a.txt', b'Some text from a student who left.', 'text/plain')})
+    with db.connection() as con:
+        con.execute("UPDATE users SET seen=?, created=? WHERE name IN ('idle','owner')", (time.time() - 366 * 86400,) * 2)
+        con.execute("UPDATE users SET seen=? WHERE name='active'", (time.time() - 300 * 86400,))
+    maintenance.purge()
+    with db.connection() as con:
+        assert sorted(r[0] for r in con.execute('SELECT name FROM users')) == ['active', 'owner']
+        assert con.execute('SELECT count(*) FROM documents').fetchone()[0] == 0
+    # Signing in records the time, which restarts the year.
+    assert active.post('/api/login', json={'name': 'active', 'password': 'synthetic-student-pass'}).status_code == 200
+    with db.connection() as con:
+        assert con.execute("SELECT seen FROM users WHERE name='active'").fetchone()[0] > time.time() - 60

@@ -8,7 +8,7 @@ from .config import DATA, prepare
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS users(id TEXT PRIMARY KEY, name TEXT UNIQUE NOT NULL, password TEXT NOT NULL, created REAL NOT NULL, admin INTEGER NOT NULL DEFAULT 0);
 CREATE TABLE IF NOT EXISTS sessions(token TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE, csrf TEXT NOT NULL, expires REAL NOT NULL);
-CREATE TABLE IF NOT EXISTS invites(token TEXT PRIMARY KEY, expires REAL NOT NULL, used INTEGER NOT NULL DEFAULT 0);
+CREATE TABLE IF NOT EXISTS signups(ip TEXT NOT NULL, created REAL NOT NULL);
 CREATE TABLE IF NOT EXISTS documents(id TEXT PRIMARY KEY, owner TEXT NOT NULL REFERENCES users(id), title TEXT NOT NULL, created REAL NOT NULL);
 CREATE TABLE IF NOT EXISTS versions(id TEXT PRIMARY KEY, document TEXT NOT NULL REFERENCES documents(id) ON DELETE CASCADE, parent TEXT, filename TEXT NOT NULL, sha TEXT NOT NULL, created REAL NOT NULL, reviewed INTEGER NOT NULL DEFAULT 0);
 CREATE TABLE IF NOT EXISTS jobs(id TEXT PRIMARY KEY, owner TEXT NOT NULL REFERENCES users(id), version TEXT NOT NULL REFERENCES versions(id) ON DELETE CASCADE, kind TEXT NOT NULL, config TEXT NOT NULL, state TEXT NOT NULL, stage TEXT NOT NULL, created REAL NOT NULL, heartbeat REAL, attempts INTEGER NOT NULL DEFAULT 0, error TEXT, cancel INTEGER NOT NULL DEFAULT 0, result TEXT);
@@ -17,6 +17,8 @@ CREATE TABLE IF NOT EXISTS audit(id INTEGER PRIMARY KEY, owner TEXT, action TEXT
 CREATE TABLE IF NOT EXISTS login_attempts(ip TEXT, created REAL);
 CREATE TABLE IF NOT EXISTS quota(month TEXT PRIMARY KEY, reserved INTEGER NOT NULL DEFAULT 0);
 CREATE TABLE IF NOT EXISTS tombstones(id TEXT PRIMARY KEY, deleted REAL NOT NULL);
+CREATE TABLE IF NOT EXISTS usage(job TEXT PRIMARY KEY, owner TEXT NOT NULL, words INTEGER NOT NULL, created REAL NOT NULL);
+CREATE INDEX IF NOT EXISTS usage_owner ON usage(owner,created);
 CREATE TABLE IF NOT EXISTS requests(owner TEXT NOT NULL, kind TEXT NOT NULL, key TEXT NOT NULL, payload TEXT NOT NULL, job TEXT NOT NULL REFERENCES jobs(id) ON DELETE CASCADE, expires REAL NOT NULL, PRIMARY KEY(owner,kind,key));
 """
 
@@ -43,6 +45,10 @@ def init():
     with connection() as con:
         con.execute("PRAGMA journal_mode=WAL")
         con.executescript(SCHEMA)
+        # Added for open sign-up: the last sign-in, so unused accounts can be deleted. Older databases gain it here.
+        if "seen" not in [r[1] for r in con.execute("PRAGMA table_info(users)")]:
+            con.execute("ALTER TABLE users ADD COLUMN seen REAL")
+        con.execute("DROP TABLE IF EXISTS invites")
         con.execute("PRAGMA user_version=1")
 
 def audit(con, owner, action, resource):
@@ -81,7 +87,20 @@ def queue_position(con, job):
     seconds = sum(JOB_ESTIMATE_SECONDS.get(kind, 30) * count for kind, count in rows)
     return ahead, -(-seconds // 60)
 
-def new_job(con, owner, version, kind, config, key=None):
+def words_used(con, owner):
+    """Words this person sent to the checks in the last 24 hours. Failed and cancelled checks do not count;
+    checks on a document that was deleted still do, so deleting cannot reset the limit."""
+    return con.execute("SELECT coalesce(sum(u.words),0) FROM usage u LEFT JOIN jobs j ON j.id=u.job WHERE u.owner=? AND u.created>? "
+                       "AND coalesce(j.state,'') NOT IN ('failed','cancelled')", (owner, time.time() - 86400)).fetchone()[0]
+
+def words_left(con, owner):
+    """Words left in the last 24 hours, or None when there is no limit (it is off, or this is the owner)."""
+    from .config import DAILY_WORDS
+    if not DAILY_WORDS or con.execute("SELECT 1 FROM users WHERE id=? AND admin=1", (owner,)).fetchone():
+        return None
+    return max(DAILY_WORDS - words_used(con, owner), 0)
+
+def new_job(con, owner, version, kind, config, key=None, words=0):
     from .text import sha
     payload = sha(json.dumps({'version': version, 'config': config}, sort_keys=True))
     con.execute('DELETE FROM requests WHERE expires<?', (time.time(),))
@@ -97,16 +116,19 @@ def new_job(con, owner, version, kind, config, key=None):
         raise ValueError("QUEUE_LIMIT: At most three active jobs per user.")
     if kind == "grammar" and con.execute("SELECT 1 FROM jobs WHERE owner=? AND kind='grammar' AND state IN ('queued','running')", (owner,)).fetchone():
         raise ValueError("GRAMMAR_BUSY: Your last grammar check is still waiting or running. You can start another one when it has finished.")
-    if kind == "rewrite":
-        from .config import DAILY_REVISIONS
-        if con.execute("SELECT 1 FROM jobs WHERE owner=? AND kind='rewrite' AND state IN ('queued','running')", (owner,)).fetchone():
-            raise ValueError("REVISION_BUSY: Your last revision is still waiting or running. You can ask for another one when it has finished.")
-        if DAILY_REVISIONS and con.execute("SELECT count(*) FROM jobs WHERE owner=? AND kind='rewrite' AND state NOT IN ('failed','cancelled') AND created>?",
-                (owner, time.time() - 86400)).fetchone()[0] >= DAILY_REVISIONS:
-            raise ValueError(f"REVISION_DAILY_LIMIT: You have used your {DAILY_REVISIONS} revisions for the last 24 hours. Please try again later.")
+    if kind == "rewrite" and con.execute("SELECT 1 FROM jobs WHERE owner=? AND kind='rewrite' AND state IN ('queued','running')", (owner,)).fetchone():
+        raise ValueError("REVISION_BUSY: Your last revision is still waiting or running. You can ask for another one when it has finished.")
+    if words:
+        from .config import DAILY_WORDS
+        left = words_left(con, owner)
+        if left is not None and words > left:
+            raise ValueError(f"DAILY_WORD_LIMIT: You can check up to {DAILY_WORDS:,} words in any 24 hours. This check needs {words:,} words "
+                             f"and you have {left:,} left. Please try again later, or check a shorter part.")
     job = identifier()
     con.execute("INSERT INTO jobs(id,owner,version,kind,config,state,stage,created) VALUES(?,?,?,?,?,'queued','Waiting for worker',?)",
                 (job, owner, version, kind, json.dumps(config), time.time()))
+    if words:
+        con.execute("INSERT INTO usage VALUES(?,?,?,?)", (job, owner, words, time.time()))
     if key:
         con.execute('INSERT INTO requests VALUES(?,?,?,?,?,?)', (owner,kind,key,payload,job,time.time()+86400))
     return job

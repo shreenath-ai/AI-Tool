@@ -19,8 +19,12 @@ def whole_number(name, default, low, high):
 MAX_ACCOUNTS = whole_number("WRITINGLAB_MAX_ACCOUNTS", 3, 1, 500)
 # The Humanizer is not part of this version. 1 shows it and allows new revisions again.
 HUMANIZER = os.environ.get("WRITINGLAB_HUMANIZER", "0") == "1"
-# Humanizer revisions per student in any 24 hours. 0 means no limit.
-DAILY_REVISIONS = whole_number("WRITINGLAB_DAILY_REVISIONS", 0, 0, 1000)
+# Words each person may send to the checks (grammar, similarity, detector and Humanizer together) in any 24 hours. 0 means no limit.
+DAILY_WORDS = whole_number("WRITINGLAB_DAILY_WORDS", 0, 0, 1000000)
+# New accounts from one network address in any 24 hours, so one visitor cannot fill every place.
+SIGNUPS_PER_DAY = whole_number("WRITINGLAB_SIGNUPS_PER_DAY", 3, 1, 1000)
+# Student accounts not signed in to for this many days are deleted with their documents. 0 keeps them.
+INACTIVE_DAYS = whole_number("WRITINGLAB_INACTIVE_DAYS", 365, 0, 3650)
 LLAMA_URL = os.environ.get("WRITINGLAB_LLAMA_URL", "http://127.0.0.1:8081")
 SECURE_COOKIE = os.environ.get("WRITINGLAB_SECURE_COOKIE", "0") == "1"
 LOCAL_HOSTS = ("127.0.0.1", "localhost", "testserver", "::1")
