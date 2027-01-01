@@ -31,7 +31,7 @@ All must be "yes". If one is "no", fix it or move the week.
 
 > Hi [NAME],
 >
-> I'm building **Writing Lab**, a free writing tool for international students. It checks your draft for copied wording (similarity), suggests clearer rewording that you review before keeping (Humanizer), and has an early, experimental AI-writing detector.
+> I'm building **Submitoo**, a free writing tool for international students. It checks your draft for copied wording (similarity), suggests clearer rewording that you review before keeping (Humanizer), and has an early, experimental AI-writing detector.
 >
 > Could you try it between 27 and 31 December and tell me what is confusing or broken? It takes about 30 minutes.
 >
@@ -40,7 +40,7 @@ All must be "yes". If one is "no", fix it or move the week.
 > - Please use your own draft or one of our sample texts. Do not upload anything with other people's personal details.
 > - Your documents are deleted automatically after 7 days. We never use them to train AI. Privacy notice: https://[HOST]/static/privacy.html
 >
-> Important: the detector is an experiment. It does not prove who wrote a text, and Writing Lab is not Turnitin and is not connected to it.
+> Important: the detector is an experiment. It does not prove who wrote a text, and Submitoo is not Turnitin and is not connected to it.
 >
 > Thank you! Feedback form: [FORM LINK]
 > [YOUR NAME]

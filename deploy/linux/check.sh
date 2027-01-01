@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Check a Writing Lab installation from the server itself.
+# Check a Submitoo installation from the server itself.
 #   bash deploy/linux/check.sh lab.example.org
 # CHECK_INSECURE=1 accepts a self-signed certificate (local tests only).
 set -uo pipefail

@@ -1,6 +1,6 @@
 # Installed by deploy/linux/install.sh. Runs as the unprivileged writinglab account.
 [Unit]
-Description=Writing Lab job worker
+Description=Submitoo job worker
 After=network-online.target writinglab-model.service
 Wants=network-online.target writinglab-model.service
 

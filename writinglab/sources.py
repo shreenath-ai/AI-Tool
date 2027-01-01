@@ -64,7 +64,7 @@ def fetch(url):
             con = http.client.HTTPConnection(ip, 80, timeout=12)
         try:
             path = (parsed.path or "/") + (("?" + parsed.query) if parsed.query else "")
-            con.request("GET", path, headers={"Host": parsed.hostname, "User-Agent": "WritingLab/0.1 (source-verification)", "Accept-Encoding": "identity"})
+            con.request("GET", path, headers={"Host": parsed.hostname, "User-Agent": "Submitoo/0.1 (source-verification)", "Accept-Encoding": "identity"})
             response = con.getresponse()
             if response.status in (301, 302, 303, 307, 308):
                 url = urljoin(url, response.getheader("Location", ""))

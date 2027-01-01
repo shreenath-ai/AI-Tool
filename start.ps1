@@ -27,5 +27,5 @@ $worker = Start-Process -FilePath $pythonPath -ArgumentList @('-m','writinglab.w
 $services = @{model=$model.Id; web=$web.Id; worker=$worker.Id}
 if ($grammar) { $services.grammar = $grammar.Id }
 $services | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $runtimePath 'services.json')
-Write-Output 'Writing Lab started locally: http://127.0.0.1:8765'
+Write-Output 'Submitoo started locally: http://127.0.0.1:8765'
 Write-Output 'Create your owner account in the browser. No default password is installed.'

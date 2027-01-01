@@ -1,6 +1,6 @@
 # Installed by deploy/linux/install.sh. Runs as the unprivileged writinglab account.
 [Unit]
-Description=Writing Lab web app
+Description=Submitoo web app
 After=network-online.target
 Wants=network-online.target
 

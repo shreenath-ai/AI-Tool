@@ -51,7 +51,7 @@ def main():
     check_url()  # refuse a grammar checker that is not on this machine
     db.init()
     # One worker by default; atomic job claims remain safe if another is started.
-    print("Writing Lab worker ready", flush=True)
+    print("Submitoo worker ready", flush=True)
     last_maintenance = None
     while True:
         if last_maintenance is None or time.monotonic() - last_maintenance > 3600:

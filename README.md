@@ -1,4 +1,6 @@
-# Writing Lab
+# Submitoo
+
+Submitoo was called Writing Lab until 1 January 2027. The code keeps the old internal name on purpose: the `writinglab` package, `WRITINGLAB_*` settings, `writinglab-*` services, data folders and database file.
 
 A local-first writing-analysis prototype: an owned trained detector, evidence-backed exact similarity, a separate local humanizer and a local grammar checker.
 

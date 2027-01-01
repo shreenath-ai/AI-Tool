@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Restore Writing Lab from a backup made by export-backup.sh, for example on a new server.
+# Restore Submitoo from a backup made by export-backup.sh, for example on a new server.
 #   sudo bash deploy/linux/restore.sh writinglab-backup.tar.gz
 # Run install.sh first. Signed-in sessions and unused invitations are not restored.
 set -euo pipefail
@@ -8,7 +8,7 @@ DATA=/var/lib/writinglab
 [ "$(id -u)" = 0 ] || { echo "Run this as root (sudo)." >&2; exit 1; }
 listing="$(tar -tzf "$ARCHIVE")"
 snapshot="$(grep -Eo '^backups/[0-9-]+' <<<"$listing" | sort -u)"
-[ "$(wc -l <<<"$snapshot")" = 1 ] && [ -n "$snapshot" ] || { echo "Not a Writing Lab backup." >&2; exit 1; }
+[ "$(wc -l <<<"$snapshot")" = 1 ] && [ -n "$snapshot" ] || { echo "Not a Submitoo backup." >&2; exit 1; }
 if grep -Ev '^(backups/[0-9-]+(/.*)?|deletions\.json)$' <<<"$listing" | grep -q .; then
   echo "The backup contains unexpected paths; refusing to unpack it." >&2; exit 1
 fi

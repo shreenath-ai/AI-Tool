@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Install or update Writing Lab on Ubuntu 24.04 or newer (Arm64 or x86-64), behind Caddy HTTPS.
+# Install or update Submitoo on Ubuntu 24.04 or newer (Arm64 or x86-64), behind Caddy HTTPS.
 #
 #   sudo WRITINGLAB_DOMAIN=lab.example.org bash deploy/linux/install.sh
 #
@@ -157,7 +157,7 @@ curl -fsS -H "Host: $DOMAIN" http://127.0.0.1:8765/api/me && echo
 systemctl --no-pager --lines=0 status writinglab-model writinglab-grammar writinglab-web writinglab-worker | grep -E '^(●|     Active)'
 cat <<DONE
 
-Writing Lab is installed for https://$DOMAIN
+Submitoo is installed for https://$DOMAIN
 Create the owner account from your own computer through an SSH tunnel (setup is local only):
   ssh -L 8765:127.0.0.1:8765 <user>@<server>
   then open http://127.0.0.1:8765 in your browser.

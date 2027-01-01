@@ -1,7 +1,7 @@
 # Installed by deploy/linux/install.sh. Runs as the unprivileged writinglab account.
 # LanguageTool (LGPL-2.1) answers on 127.0.0.1:8082 only (no --public) and cannot open outside connections.
 [Unit]
-Description=Writing Lab grammar checker (LanguageTool, local only)
+Description=Submitoo grammar checker (LanguageTool, local only)
 After=network.target
 
 [Service]

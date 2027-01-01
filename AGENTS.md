@@ -1,4 +1,4 @@
-# Writing Lab: shared plan for coding agents
+# Submitoo: shared plan for coding agents
 
 Read this with `README.md` and `docs/STATUS.md`. Plan agreed or proposed as of 13 December 2026; status updated the same day.
 

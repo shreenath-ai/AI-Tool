@@ -1,6 +1,6 @@
-# Putting Writing Lab on a server
+# Putting Submitoo on a server
 
-This kit installs Writing Lab on one Ubuntu server (24.04 or newer, Arm or Intel/AMD) with free HTTPS. It is written for the Oracle Cloud Always Free Arm server in the launch plan, but works on any Ubuntu server you control.
+This kit installs Submitoo on one Ubuntu server (24.04 or newer, Arm or Intel/AMD) with free HTTPS. It is written for the Oracle Cloud Always Free Arm server in the launch plan, but works on any Ubuntu server you control.
 
 What it sets up:
 

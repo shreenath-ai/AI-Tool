@@ -1,4 +1,4 @@
-# Copy the newest Writing Lab backup from the server to this PC, keeping copies for two days.
+# Copy the newest Submitoo backup from the server to this PC, keeping copies for two days.
 #   .\deploy\windows\pull-backup.ps1 -Server ubuntu@<server-ip>
 # Backups contain student documents. Keep the folder on an encrypted drive (BitLocker).
 param(

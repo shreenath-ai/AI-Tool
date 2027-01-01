@@ -14,7 +14,7 @@ Plain English on purpose: many readers are not native speakers.
 
 > **Help us test a writing tool: share one piece of your own writing**
 >
-> **Who we are.** Writing Lab is a free writing tool for international students, run by [FOUNDER NAME], Germany. Contact: [CONTACT EMAIL].
+> **Who we are.** Submitoo is a free writing tool for international students, run by [FOUNDER NAME], Germany. Contact: [CONTACT EMAIL].
 >
 > **What we are asking.** We are testing an experimental AI detector. We want to check that it does **not** wrongly say a student's own writing was made by AI. For this we need real writing by students who write in English as a second language.
 >
@@ -24,13 +24,13 @@ Plain English on purpose: many readers are not native speakers.
 >
 > **What we will NOT do**
 > - We will not use your text to train any AI model, and we will not let anyone else do so.
-> - We will not show your text or results to your university, teachers or anyone outside the Writing Lab team ([NUMBER] people).
+> - We will not show your text or results to your university, teachers or anyone outside the Submitoo team ([NUMBER] people).
 > - We will not tell you or anyone else a score for your text. The test is about the detector, not about you.
 > - We will not sell or publish your text.
 >
 > **What we keep and for how long.** Your text, with names and personal details removed, plus your answers below. We keep it until 28 February 2027, then delete it. Your email address is kept separately, only so you can withdraw, and is deleted on the same date.
 >
-> **You can say no or change your mind.** Taking part is voluntary and has no effect on your use of Writing Lab. You can withdraw your text at any time until 28 February 2027 by emailing [CONTACT EMAIL] with your reference code. We will delete it. All texts are deleted on that date.
+> **You can say no or change your mind.** Taking part is voluntary and has no effect on your use of Submitoo. You can withdraw your text at any time until 28 February 2027 by emailing [CONTACT EMAIL] with your reference code. We will delete it. All texts are deleted on that date.
 >
 > **Who can take part.** You must be 18 or older, and English must not be your first language.
 >
@@ -49,7 +49,7 @@ Plain English on purpose: many readers are not native speakers.
 >    ☐ None ☐ Spell check only ☐ Grammar checker (e.g. Grammarly, LanguageTool) ☐ Translation tool ☐ AI chatbot or AI rewriting tool ☐ Not sure
 > 5. When did you write it? ☐ Before December 2022 ☐ 2023 or later ☐ Not sure
 > 6. Subject area: ________ (optional) Level: ☐ Undergraduate ☐ Master's ☐ PhD ☐ Other
-> 7. * ☐ I agree that Writing Lab may use this text, as described above, only to test its AI detector. I can withdraw until 28 February 2027.
+> 7. * ☐ I agree that Submitoo may use this text, as described above, only to test its AI detector. I can withdraw until 28 February 2027.
 >
 > After you send it, we will give you a reference code. Keep it if you might want to withdraw.
 
@@ -59,7 +59,7 @@ Form version: `consent-v1` (change the version whenever the wording changes; eve
 
 ## Part B: collection steps (for the founder)
 
-Free tools only. Keep this outside the Writing Lab app: normal app uploads are never used for this.
+Free tools only. Keep this outside the Submitoo app: normal app uploads are never used for this.
 
 1. **Before starting.** Fill in the `[…]` fields and the decisions in Part C. Have the form reviewed for your countries (see `docs/PILOT-PRIVACY.md`).
 2. **Form.** Use a free form tool that accepts a file or a long text box (for example a Google Form under the project account). Turn on "collect email" only if the tool can store it separately from the text; otherwise ask for the email in a separate question and split it off when you download.

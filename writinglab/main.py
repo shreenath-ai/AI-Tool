@@ -28,7 +28,7 @@ async def lifespan(app):
     db.init()
     yield
 
-app = FastAPI(title="Writing Lab", version=__version__, lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
+app = FastAPI(title="Submitoo", version=__version__, lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
 app.add_middleware(TrustedHostMiddleware, allowed_hosts=ALLOWED_HOSTS)
 app.mount("/static", StaticFiles(directory=ROOT / "static"), name="static")
 
@@ -472,13 +472,13 @@ def export(version: str, request: Request):
     account = user(request)
     with db.connection() as con:
         owned_version(con, account["id"], version)
-    return Response(db.extraction(version)["text"], media_type="text/plain", headers={"Content-Disposition": 'attachment; filename="writinglab-version.txt"'})
+    return Response(db.extraction(version)["text"], media_type="text/plain", headers={"Content-Disposition": 'attachment; filename="submitoo-version.txt"'})
 
 @app.get("/api/jobs/{job_id}/export")
 def export_run(job_id: str, request: Request):
     row = job_detail(job_id, request)
     row.pop("owner", None)
-    return Response(json.dumps(row, indent=2, ensure_ascii=False), media_type="application/json", headers={"Content-Disposition": 'attachment; filename="writinglab-run.json"'})
+    return Response(json.dumps(row, indent=2, ensure_ascii=False), media_type="application/json", headers={"Content-Disposition": 'attachment; filename="submitoo-run.json"'})
 
 @app.delete("/api/documents/{doc_id}")
 def delete(doc_id: str, request: Request):
