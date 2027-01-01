@@ -1,5 +1,5 @@
 'use strict';
-/* Sign in, join with an invitation, or create the first (owner) account. Needs library-scene.js. */
+/* Sign in, create an account, or create the first (owner) account. Needs library-scene.js. */
 const $ = id => document.getElementById(id);
 
 /* The lamp in the library. It only decorates: the form works without it. */
@@ -44,7 +44,6 @@ function showError(message) { $('auth-error').textContent = message; }
 function progress() {
   const name = $('account-name').value, password = $('password').value, fresh = mode !== 'login';
   const done = [NAME.test(name) && name.length > 1, fresh ? password.length > 11 : password.length > 0];
-  if (mode === 'register') done.push($('invite-code').value.trim().length > 0);
   $('password-help').textContent = password.length > 11 ? 'Long enough' : password.length ? 12 - password.length + ' more to go' : 'At least 12 characters';
   if (room) { room.p = done.filter(Boolean).length / done.length; room.refresh(); }
 }
@@ -53,9 +52,9 @@ function setMode(next) {
   $('auth-title').textContent = w.title; $('form-title').textContent = w.form; $('login-button').textContent = w.button;
   $('form-title').classList.toggle('sr', mode !== 'setup');
   $('auth').classList.toggle('joining', fresh); $('auth').classList.toggle('back', !fresh);
-  $('invite-row').hidden = mode !== 'register'; $('password-help').hidden = !fresh; $('forgot').hidden = fresh;
+  $('password-help').hidden = !fresh; $('forgot').hidden = fresh;
   $('privacy-lead').hidden = mode !== 'register'; $('swap-row').hidden = mode === 'setup';
-  $('swap-lead').textContent = fresh ? 'Already have an account? ' : 'Have an invitation? '; $('register-toggle').textContent = fresh ? 'Sign in' : 'Create your account';
+  $('swap-lead').textContent = fresh ? 'Already have an account? ' : 'New to Submitoo? '; $('register-toggle').textContent = fresh ? 'Sign in' : 'Create your account';
   $('password').autocomplete = fresh ? 'new-password' : 'current-password'; peek(false); showError('');
   if (room) room.join = fresh;
   progress();
@@ -66,13 +65,12 @@ function missing() {
   const name = $('account-name').value, password = $('password').value;
   if (name.length < 2) return ['account-name', 'Type your account name.'];
   if (!NAME.test(name)) return ['account-name', 'Use only letters, numbers, dots, dashes or underscores in your name.'];
-  if (mode === 'register' && !$('invite-code').value.trim()) return ['invite-code', 'Add the invitation code we sent you.'];
   if (!password) return ['password', mode === 'login' ? 'Type your password.' : 'Your password needs at least 12 characters.'];
   if (password.length < 12) return ['password', mode === 'login' ? 'Your password has at least 12 characters. Check it and try again.' : 'Your password needs at least 12 characters.'];
   return null;
 }
 async function send() {
-  const response = await fetch('/api/' + mode, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: $('account-name').value, password: $('password').value, invite: mode === 'register' ? $('invite-code').value.trim() : '' }) });
+  const response = await fetch('/api/' + mode, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: $('account-name').value, password: $('password').value }) });
   const body = await response.json().catch(() => ({}));
   if (response.ok) return;
   const detail = Array.isArray(body.detail) ? body.detail.map(x => x.msg).join('; ') : body.detail;

@@ -7,7 +7,7 @@ import time
 from contextlib import closing
 from pathlib import Path
 from . import db
-from .config import DATA, RETENTION_DAYS
+from .config import DATA, RETENTION_DAYS, INACTIVE_DAYS
 
 BACKUP_EVERY = 86400
 
@@ -18,7 +18,13 @@ def purge():
         for doc in expired:
             db.delete_document(con, doc)
         con.execute("DELETE FROM sessions WHERE expires<?", (time.time(),))
-        con.execute("DELETE FROM invites WHERE expires<? OR used=1", (time.time(),))
+        con.execute("DELETE FROM signups WHERE created<?", (time.time() - 86400,))
+        con.execute("DELETE FROM usage WHERE created<?", (time.time() - 2 * 86400,))
+        if INACTIVE_DAYS:
+            # Student accounts nobody has signed in to for INACTIVE_DAYS (the privacy notice says 12 months). Never the owner.
+            unused = [r[0] for r in con.execute("SELECT id FROM users WHERE admin=0 AND coalesce(seen,created)<?", (time.time() - INACTIVE_DAYS * 86400,))]
+            for account in unused:
+                remove_account(con, account)
         con.execute("DELETE FROM login_attempts WHERE created<?", (time.time() - 900,))
         con.execute('DELETE FROM requests WHERE expires<?', (time.time(),))
     return len(expired)
@@ -62,6 +68,7 @@ def restore(folder):
     # The caller must stop app and worker before restore. Never restore auth sessions.
     with closing(sqlite3.connect(folder / "writinglab.sqlite3")) as source, closing(sqlite3.connect(DATA / "writinglab.sqlite3")) as target:
         source.backup(target)
+    db.init()  # an older snapshot gains the newer tables and columns
     for path in (DATA / "files").iterdir():
         if path.is_dir():
             shutil.rmtree(path)
@@ -69,7 +76,6 @@ def restore(folder):
     with db.connection() as con:
         con.execute("BEGIN IMMEDIATE")
         con.execute("DELETE FROM sessions")
-        con.execute("DELETE FROM invites")
         for item in ledger:
             if item.startswith("account:"):
                 remove_account(con, item.removeprefix("account:"))
@@ -85,7 +91,7 @@ def remove_account(con, account):
     ledger_path = DATA / "deletions.json"
     ledger = db.read_json(ledger_path) if ledger_path.exists() else {}
     db.write_json(ledger_path, ledger | {"account:" + account: time.time()})
-    for table in ("jobs", "requests", "audit"):
+    for table in ("jobs", "requests", "audit", "usage"):
         con.execute(f"DELETE FROM {table} WHERE owner=?", (account,))
     con.execute("DELETE FROM users WHERE id=?", (account,))
 
@@ -135,8 +141,9 @@ if __name__ == "__main__":
         print(backup())
     elif args.action == "accounts":
         with db.connection() as con:
-            for row in con.execute("SELECT name,admin,created FROM users ORDER BY created"):
-                print(time.strftime("%Y-%m-%d", time.localtime(row["created"])), row["name"], "(owner)" if row["admin"] else "")
+            for row in con.execute("SELECT name,admin,created,seen FROM users ORDER BY created"):
+                seen = time.strftime("%Y-%m-%d", time.localtime(row["seen"])) if row["seen"] else "never"
+                print(time.strftime("%Y-%m-%d", time.localtime(row["created"])), row["name"], "last sign-in " + seen, "(owner)" if row["admin"] else "")
     elif args.action == "delete-students":
         if not args.confirm:
             parser.error("add --confirm: this deletes every student account and document and cannot be undone")

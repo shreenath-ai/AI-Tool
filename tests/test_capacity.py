@@ -12,12 +12,10 @@ TEXT = "The review included twenty four independent studies from several countri
 
 
 def register(owner, name):
-    invite = owner.post("/api/invites")
-    if invite.status_code != 200:
-        return invite
     student = TestClient(app, headers={"Origin": "http://testserver"})
-    response = student.post("/api/register", json={"name": name, "password": "student-test-password", "invite": invite.json()["invite"]})
-    assert response.status_code == 200, response.text
+    response = student.post("/api/register", json={"name": name, "password": "student-test-password"})
+    if response.status_code != 200:
+        return response
     student.headers["X-CSRF-Token"] = response.json()["csrf"]
     return student
 
@@ -50,8 +48,21 @@ def test_account_limit_is_configurable(owner, monkeypatch):
     students = [register(owner, f"student{i}") for i in range(3)]
     assert all(isinstance(s, TestClient) for s in students)
     refused = register(owner, "student3")
-    assert refused.status_code == 409
-    assert "limited to 4 accounts" in refused.json()["detail"]
+    assert refused.status_code == 403
+    assert refused.json()["detail"].startswith("SIGNUP_FULL: Submitoo has no room for new accounts")
+
+
+def test_open_sign_up_needs_no_invitation_but_limits_each_connection(owner, monkeypatch):
+    monkeypatch.setattr(main, "MAX_ACCOUNTS", 10)
+    monkeypatch.setattr(main, "SIGNUPS_PER_DAY", 2)
+    assert isinstance(register(owner, "first"), TestClient) and isinstance(register(owner, "second"), TestClient)
+    refused = register(owner, "third")
+    assert refused.status_code == 429 and refused.json()["detail"].startswith("SIGNUP_LIMIT")
+    assert owner.post("/api/invites").status_code in (404, 405)  # invitation codes are gone
+    # A day later the same connection may make another account.
+    with db.connection() as con:
+        con.execute("UPDATE signups SET created=created-90000")
+    assert isinstance(register(owner, "third"), TestClient)
 
 
 @pytest.mark.parametrize("value", ["abc", "0", "501", "-5", "3.5", "1e3"])
@@ -67,9 +78,9 @@ def test_whole_number_settings(monkeypatch):
     assert config.whole_number("WRITINGLAB_MAX_ACCOUNTS", 3, 1, 500) == 31
     monkeypatch.delenv("WRITINGLAB_MAX_ACCOUNTS")
     assert config.whole_number("WRITINGLAB_MAX_ACCOUNTS", 3, 1, 500) == 3
-    monkeypatch.setenv("WRITINGLAB_DAILY_REVISIONS", "-1")
-    with pytest.raises(RuntimeError, match="WRITINGLAB_DAILY_REVISIONS must be a whole number from 0 to 1000"):
-        config.whole_number("WRITINGLAB_DAILY_REVISIONS", 0, 0, 1000)
+    monkeypatch.setenv("WRITINGLAB_DAILY_WORDS", "-1")
+    with pytest.raises(RuntimeError, match="WRITINGLAB_DAILY_WORDS must be a whole number from 0 to 1000000"):
+        config.whole_number("WRITINGLAB_DAILY_WORDS", 0, 0, 1000000)
 
 
 def test_queued_job_shows_its_place_and_wait(owner, monkeypatch):
@@ -142,31 +153,53 @@ def test_one_revision_at_a_time(owner):
     assert ask_revision(owner, version).status_code == 202
 
 
-def test_daily_revision_limit_is_off_by_default_and_configurable(owner, monkeypatch):
-    version = ready_version(owner)
-    assert config.DAILY_REVISIONS == 0 or os.environ.get("WRITINGLAB_DAILY_REVISIONS")
+def test_daily_word_limit_covers_every_tool(owner, monkeypatch):
+    monkeypatch.setattr(main, "MAX_ACCOUNTS", 10)
+    student = register(owner, "student")
+    version = ready_version(student)
+    from writinglab.text import tokens
+    words = len(tokens(TEXT.strip()))  # the document and the whole-text revision are the same size
+    analyse = lambda: student.post("/api/analyses", json={"version_id": version, "detector": False})
+    check = lambda: student.post("/api/grammar", json={"version_id": version})
 
     def finish_all():
         with db.connection() as con:
-            con.execute("UPDATE jobs SET state='succeeded' WHERE kind='rewrite' AND state IN ('queued','running')")
+            con.execute("UPDATE jobs SET state='succeeded' WHERE state IN ('queued','running')")
 
-    monkeypatch.setattr(config, "DAILY_REVISIONS", 0)
-    for _ in range(3):
-        assert ask_revision(owner, version).status_code == 202
+    # Off: no limit, and the page is told so.
+    assert student.get("/api/me").json()["daily_words"] is None
+    assert analyse().status_code == 202
+    finish_all()
+    monkeypatch.setattr(config, "DAILY_WORDS", words * 4)
+    me = student.get("/api/me").json()
+    assert me["daily_words"] == words * 4 and me["words_left"] == words * 3  # checks made while it was off still count
+    assert analyse().status_code == 202 and check().status_code == 202
+    finish_all()
+    assert ask_revision(student, version).status_code == 202
+    finish_all()
+    assert student.get("/api/me").json()["words_left"] == 0
+    refused = check()
+    assert refused.status_code == 422
+    assert refused.json()["detail"] == (f"DAILY_WORD_LIMIT: You can check up to {words * 4:,} words in any 24 hours. "
+                                        f"This check needs {words} words and you have 0 left. Please try again later, or check a shorter part.")
+    assert "DAILY_WORD_LIMIT" in analyse().json()["detail"] and "DAILY_WORD_LIMIT" in ask_revision(student, version).json()["detail"]
+    # A failed check gives its words back.
+    with db.connection() as con:
+        con.execute("UPDATE jobs SET state='failed' WHERE kind='grammar'")
+    assert check().status_code == 202
+    finish_all()
+    # Deleting the document does not give them back.
+    document = student.get("/api/documents").json()[0]["id"]
+    assert student.delete("/api/documents/" + document).status_code == 200
+    again = ready_version(student)
+    assert "DAILY_WORD_LIMIT" in student.post("/api/grammar", json={"version_id": again}).json()["detail"]
+    # After 24 hours the words are available again.
+    with db.connection() as con:
+        con.execute("UPDATE usage SET created=created-90000")
+    assert student.post("/api/grammar", json={"version_id": again}).status_code == 202
+    # The owner has no limit.
+    assert owner.get("/api/me").json()["words_left"] is None
+    mine = ready_version(owner)
+    for _ in range(5):
+        assert owner.post("/api/analyses", json={"version_id": mine, "detector": False}).status_code == 202
         finish_all()
-    monkeypatch.setattr(config, "DAILY_REVISIONS", 4)
-    assert ask_revision(owner, version).status_code == 202
-    finish_all()
-    refused = ask_revision(owner, version)
-    assert refused.status_code == 422 and "REVISION_DAILY_LIMIT: You have used your 4 revisions" in refused.json()["detail"]
-    # A failed revision does not count.
-    with db.connection() as con:
-        con.execute("UPDATE jobs SET state='failed' WHERE rowid=(SELECT min(rowid) FROM jobs WHERE kind='rewrite')")
-    again = ask_revision(owner, version)
-    assert again.status_code == 202, again.text
-    finish_all()
-    assert "REVISION_DAILY_LIMIT" in ask_revision(owner, version).json()["detail"]
-    # Revisions older than 24 hours no longer count.
-    with db.connection() as con:
-        con.execute("UPDATE jobs SET created=created-90000 WHERE rowid=(SELECT max(rowid) FROM jobs WHERE kind='rewrite')")
-    assert ask_revision(owner, version).status_code == 202

@@ -13,6 +13,7 @@ from fastapi.staticfiles import StaticFiles
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 from pydantic import BaseModel, Field
 from . import __version__
+from . import config
 from . import db
 from . import grammar
 from .config import ROOT, DATA, MODELS, MAX_BYTES, MAX_ACCOUNTS, SECURE_COOKIE, ALLOWED_HOSTS, check_deployment
@@ -20,6 +21,7 @@ from .text import sha, tokens
 from .sources import query_candidates
 
 passwords = PasswordHasher()
+SIGNUPS_PER_DAY = config.SIGNUPS_PER_DAY
 
 @asynccontextmanager
 async def lifespan(app):
@@ -88,7 +90,10 @@ def owned_version(con, owner, identifier, reviewed=False):
 class Login(BaseModel):
     name: str = Field(min_length=2, max_length=50, pattern=r"^[A-Za-z0-9_.-]+$")
     password: str = Field(min_length=12, max_length=128)
-    invite: str = Field(default="", max_length=200)
+
+def version_words(version):
+    """Words a check on this version counts against the daily limit."""
+    return len(tokens(db.extraction(version)["text"]))
 
 class ExtractionConfirmation(BaseModel):
     reviewed: bool
@@ -99,6 +104,7 @@ def session_response(account):
     with db.connection() as con:
         con.execute("DELETE FROM sessions WHERE expires<?", (time.time(),))
         con.execute("INSERT INTO sessions VALUES(?,?,?,?)", (sha(token), account, csrf, time.time() + 8 * 3600))
+        con.execute("UPDATE users SET seen=? WHERE id=?", (time.time(), account))
     response = JSONResponse({"ok": True, "csrf": csrf})
     response.set_cookie("wl_session", token, httponly=True, secure=SECURE_COOKIE, samesite="strict", max_age=8 * 3600)
     return response
@@ -130,8 +136,11 @@ def me(request: Request):
         account = user(request)
     except HTTPException:
         return {"authenticated": False, "setup_required": count == 0}
+    with db.connection() as con:
+        words_left = db.words_left(con, account["id"])
     detector = MODELS / "detector" / "manifest.json"
     return {"authenticated": True, "name": account["name"], "csrf": account["csrf"], "admin": bool(account["admin"]),
+            "daily_words": config.DAILY_WORDS or None, "words_left": words_left,
             "detector": db.read_json(detector) if detector.exists() else None,
             "rewriter": db.read_json(MODELS / "rewriter.json") if (MODELS / "rewriter.json").exists() else None,
             "grammar": {"checker": "LanguageTool (local)", "variants": grammar.VARIANTS, "version": grammar.GRAMMAR_VERSION,
@@ -147,7 +156,7 @@ def setup(body: Login, request: Request):
         if con.execute("SELECT count(*) FROM users").fetchone()[0]:
             raise HTTPException(409, "Setup already completed.")
         account = db.identifier()
-        con.execute("INSERT INTO users VALUES(?,?,?,?,1)", (account, body.name, passwords.hash(body.password), time.time()))
+        con.execute("INSERT INTO users(id,name,password,created,admin) VALUES(?,?,?,?,1)", (account, body.name, passwords.hash(body.password), time.time()))
     return session_response(account)
 
 @app.post("/api/login")
@@ -170,30 +179,22 @@ def login(body: Login, request: Request):
         con.execute("DELETE FROM login_attempts WHERE ip=?", (address,))
     return session_response(row["id"])
 
-@app.post("/api/invites")
-def invite(request: Request):
-    account = user(request, True)
-    if not account["admin"]:
-        raise HTTPException(403, "Only the owner can issue invites.")
-    code = secrets.token_urlsafe(24)
-    with db.connection() as con:
-        if con.execute("SELECT count(*) FROM users").fetchone()[0] >= MAX_ACCOUNTS:
-            raise HTTPException(409, f"Pilot is limited to {MAX_ACCOUNTS} accounts.")
-        con.execute("INSERT INTO invites VALUES(?,?,0)", (sha(code), time.time() + 86400))
-    return {"invite": code, "expires_in_hours": 24}
-
 @app.post("/api/register")
-def register(body: Login):
+def register(body: Login, request: Request):
+    """Open sign-up: anyone can make an account while there is room. A few accounts per address per day stops one visitor filling it."""
+    address = sha(request.client.host if request.client else "unknown")
     with db.connection() as con:
         con.execute("BEGIN IMMEDIATE")
-        invite = con.execute("SELECT * FROM invites WHERE token=? AND used=0 AND expires>?", (sha(body.invite), time.time())).fetchone()
-        if not invite or con.execute("SELECT count(*) FROM users").fetchone()[0] >= MAX_ACCOUNTS:
-            raise HTTPException(403, "Invite invalid, expired or pilot full.")
+        con.execute("DELETE FROM signups WHERE created<?", (time.time() - 86400,))
+        if con.execute("SELECT count(*) FROM users").fetchone()[0] >= MAX_ACCOUNTS:
+            raise HTTPException(403, "SIGNUP_FULL: Submitoo has no room for new accounts right now. Please try again later.")
+        if con.execute("SELECT count(*) FROM signups WHERE ip=?", (address,)).fetchone()[0] >= SIGNUPS_PER_DAY:
+            raise HTTPException(429, "SIGNUP_LIMIT: Too many new accounts from this connection today. Please try again tomorrow.")
         if con.execute("SELECT 1 FROM users WHERE name=?", (body.name,)).fetchone():
             raise HTTPException(409, "Name already taken.")
         account = db.identifier()
-        con.execute("INSERT INTO users VALUES(?,?,?,?,0)", (account, body.name, passwords.hash(body.password), time.time()))
-        con.execute("UPDATE invites SET used=1 WHERE token=?", (sha(body.invite),))
+        con.execute("INSERT INTO users(id,name,password,created,admin) VALUES(?,?,?,?,0)", (account, body.name, passwords.hash(body.password), time.time()))
+        con.execute("INSERT INTO signups VALUES(?,?)", (address, time.time()))
     return session_response(account)
 
 @app.post("/api/logout")
@@ -312,7 +313,8 @@ def analyse(body: Analysis, request: Request):
             if ref == body.version_id:
                 raise HTTPException(422, "Choose a separate reference version.")
             owned_version(con, account["id"], ref, True)
-        job = db.new_job(con, account["id"], body.version_id, "analyse", body.model_dump(exclude={"version_id"}), request.headers.get('idempotency-key'))
+        job = db.new_job(con, account["id"], body.version_id, "analyse", body.model_dump(exclude={"version_id"}), request.headers.get('idempotency-key'),
+                         version_words(body.version_id))
     return {"job_id": job}
 
 class Revision(BaseModel):
@@ -339,7 +341,7 @@ def revise(body: Revision, request: Request):
             raise HTTPException(422, "Each protected phrase must appear exactly in your selection.")
         if any(len(x) > 500 for x in body.protected):
             raise HTTPException(422, "Protected item exceeds the limit.")
-        job = db.new_job(con, account["id"], body.version_id, "rewrite", body.model_dump(exclude={"version_id"}), request.headers.get('idempotency-key'))
+        job = db.new_job(con, account["id"], body.version_id, "rewrite", body.model_dump(exclude={"version_id"}), request.headers.get('idempotency-key'), count)
     return {"job_id": job}
 
 class Acceptance(BaseModel):
@@ -392,7 +394,8 @@ def grammar_check(body: GrammarCheck, request: Request):
     with db.connection() as con:
         con.execute("BEGIN IMMEDIATE")
         owned_version(con, account["id"], body.version_id, True)
-        job = db.new_job(con, account["id"], body.version_id, "grammar", {"language": body.language}, request.headers.get('idempotency-key'))
+        job = db.new_job(con, account["id"], body.version_id, "grammar", {"language": body.language}, request.headers.get('idempotency-key'),
+                         version_words(body.version_id))
     return {"job_id": job}
 
 class GrammarAcceptance(BaseModel):

@@ -23,8 +23,9 @@ def test_public_dns_is_pinned(monkeypatch):
     assert validate_url("https://example.com/path")[1] == "1.1.1.1"
 
 def test_origin_and_csrf(owner):
-    assert owner.post("/api/invites", headers={"Origin": "https://evil.example"}).status_code == 403
-    assert owner.post("/api/invites", headers={"X-CSRF-Token": "wrong"}).status_code == 403
+    assert owner.post("/api/logout", headers={"Origin": "https://evil.example"}).status_code == 403
+    assert owner.post("/api/logout", headers={"X-CSRF-Token": "wrong"}).status_code == 403
+    assert owner.post("/api/register", json={"name": "cross", "password": "a-long-test-password"}, headers={"Origin": "https://evil.example"}).status_code == 403
 
 def test_setup_cannot_repeat(owner):
     assert owner.post("/api/setup", json={"name": "another", "password": "a-long-test-password"}).status_code == 409

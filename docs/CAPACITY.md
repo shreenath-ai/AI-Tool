@@ -15,7 +15,7 @@ Measured on 14 December 2026, on the founder's Windows PC, with a separate test 
 - Each job runs in its own short-lived process. The worker stops a job after **45 s** (extraction) or **240 s** (analysis and revision). Time spent waiting in the line does not count.
 - The model server (llama.cpp) answers one request at a time (`--parallel 1`).
 - Each student may have at most **3 waiting or running jobs**. A fourth is refused with `QUEUE_LIMIT`.
-- Each student may have only **one revision waiting or running** (`REVISION_BUSY`). A daily limit can be switched on (`WRITINGLAB_DAILY_REVISIONS`, off by default).
+- Each student may have only **one revision waiting or running** (`REVISION_BUSY`). A daily word limit covers all tools together (`WRITINGLAB_DAILY_WORDS`, off by default; 5,000 on the PC, founder, 1 January 2027).
 - There is no limit on the total number of waiting jobs.
 
 ## Setup
@@ -152,7 +152,7 @@ Second change (after the founder asked Claude Code to do the recommendations):
 
 3. **Short jobs waited behind revisions.** With 20 students, an extraction (about 1 s of work) waited up to 20 s and an analysis up to 110 s. Now the worker runs extractions and analyses before revisions. This was chosen over a second worker because it needs no new service on the server and cannot make two jobs compete for the 2 CPUs. A revision can be passed by short jobs that arrive later, but each student can have at most 3 waiting jobs and short jobs take seconds, so a revision is delayed by at most a few seconds per student.
 4. **One student could queue several revisions** and push everyone else back. Now a second revision request, while one is waiting or running, is refused: "Your last revision is still waiting or running. You can ask for another one when it has finished." Repeating the same request with the same idempotency key still returns the existing job.
-5. **Optional daily limit.** `WRITINGLAB_DAILY_REVISIONS=20` allows 20 revisions per student in any 24 hours (failed and cancelled ones do not count). Off by default (`0`). Note: deleting documents also deletes their jobs, so a determined student could reset the count; this is a fairness limit, not a security control.
+5. **Daily word limit.** Replaced on 1 January 2027: `WRITINGLAB_DAILY_WORDS=5000` lets each person except the owner check 5,000 words in any 24 hours, grammar, similarity, detector and Humanizer together (a whole-document check counts the document's words; a revision counts the selected words). Failed and cancelled checks do not count. The count is kept apart from documents, so deleting a document does not reset it. Off by default (`0`).
 6. **The wait estimate uses cautious numbers:** 30 s per revision, 10 s per analysis and 5 s per extraction ahead, including the job that is running, rounded up to whole minutes. On a quiet server a revision takes about 12 s, so the real wait is usually shorter than shown.
 
 Tests for all of this: `tests/test_capacity.py`.
@@ -161,7 +161,7 @@ Tests for all of this: `tests/test_capacity.py`.
 
 1. **Plan class sessions**: if the founder runs a workshop, ask students to start in small groups, or warn them that the first revision can take several minutes.
 2. **Re-run this test on the real server** (`--cpus` and `--models` options) before inviting students, and once more with 30 students.
-3. **Decide the daily revision limit** (for example 20) before the beta; it is off until `WRITINGLAB_DAILY_REVISIONS` is set.
+3. **Daily limit decided** (1 January 2027): 5,000 words a day per person, all tools together.
 4. Analysis takes about 4 to 6 s even for a short text, mostly starting a new Python process and loading the detector. Fine for now; worth checking if analysis waits become a problem.
 
 ## Limits of this test

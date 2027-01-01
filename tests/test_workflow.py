@@ -25,9 +25,8 @@ def test_extraction_review_required(owner):
 
 def test_owned_isolation(owner):
     info = add(owner)
-    invite = owner.post("/api/invites").json()["invite"]
     with TestClient(app, headers={"Origin": "http://testserver"}) as second:
-        response = second.post('/api/register', json={"name": "second", "password": "another-long-password", "invite": invite})
+        response = second.post('/api/register', json={"name": "second", "password": "another-long-password"})
         assert response.status_code == 200
         second.headers["X-CSRF-Token"] = response.json()["csrf"]
         assert second.get('/api/versions/'+info["version_id"]).status_code == 404
@@ -35,7 +34,6 @@ def test_owned_isolation(owner):
         assert second.get('/api/versions/'+info["version_id"]+'/export').status_code == 404
         assert second.delete('/api/documents/'+info["document_id"]).status_code == 404
         assert second.get('/api/documents').json() == []
-        assert second.post('/api/invites').status_code == 403
 
 def test_real_similarity_job(owner):
     original, ref = add(owner), add(owner)

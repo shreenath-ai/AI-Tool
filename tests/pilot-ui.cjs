@@ -213,24 +213,23 @@ async function run(browser) {
   await button('password').fill('right-test-password');
   await click('login-button');
   await button('workspace').waitFor();
-  assert.deepEqual(sent.at(-1),{key:'/api/login',name:'tester',password:'right-test-password',invite:''});
-  // Joining needs the invitation code; an error keeps it. With motion on, the page opens into the app.
+  assert.deepEqual(sent.at(-1),{key:'/api/login',name:'tester',password:'right-test-password'});
+  // Anyone can join: no invitation code. With motion on, the page opens into the app.
   signedIn=false;
   await page.emulateMedia({reducedMotion:'no-preference'});
   await page.goto(origin+'/sign-in#join');
+  assert.equal(await page.locator('#invite-code').count(),0);
+  assert.equal(await button('swap-lead').textContent(),'Already have an account? ');
   await button('account-name').fill('newcomer');
   await button('password').fill('right-test-password');
   await click('login-button');
-  assert.match(await button('auth-error').textContent(),/invitation code/);
-  await button('invite-code').fill(' code ');
-  await click('login-button');
   await button('workspace').waitFor();
-  assert.deepEqual(sent.at(-1),{key:'/api/register',name:'newcomer',password:'right-test-password',invite:'code'});
-  // A new installation asks for the owner account and offers no invitation.
+  assert.deepEqual(sent.at(-1),{key:'/api/register',name:'newcomer',password:'right-test-password'});
+  // A new installation asks for the owner account and offers no way to switch.
   signedIn=false; setup=true;
   await page.goto(origin+'/sign-in');
   await page.getByRole('button',{name:'Create owner account'}).waitFor();
-  assert(await button('invite-row').isHidden() && await button('swap-row').isHidden());
+  assert(await button('swap-row').isHidden());
   await button('account-name').fill('owner');
   await button('password').fill('right-test-password');
   await click('login-button');
