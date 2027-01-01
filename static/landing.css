@@ -16,14 +16,19 @@ button,input{font:inherit}
 .go{display:inline-flex;align-items:center;justify-content:center;min-height:56px;padding:0 28px;border-radius:14px;background:linear-gradient(#7857F2,#4F2BD0);color:#fff;box-shadow:inset 0 1.5px 1px rgba(255,255,255,.55),inset 0 0 0 1.5px rgba(205,189,255,.45),0 8px 22px rgba(40,14,130,.45);font-weight:650;font-size:19px;text-decoration:none}
 .hero{position:absolute;inset:0;z-index:1;padding:76px clamp(20px,5vw,64px) 0;text-align:center}
 .card{position:absolute;z-index:4;box-sizing:border-box;width:min(340px,calc(100% - 40px));left:50%;margin-left:max(-170px,calc(20px - 50vw));top:calc(76px + clamp(36px,5.1vw,68px) + clamp(180px,32vh,264px));color:#231733;padding:28px 26px 18px;display:flex;flex-direction:column;align-items:center;gap:12px;text-align:center}
-.foot{position:absolute;left:0;right:0;bottom:0;margin:0;padding:0 clamp(20px,5vw,64px) 14px;display:grid;grid-template-columns:1fr auto 1fr;align-items:end;gap:20px;font-size:16px;color:#DDD2F2;text-align:left}
-.foot>span:first-child{padding-bottom:10px}
-.foot button{justify-self:end;min-height:44px;padding:0;border:0;background:transparent;color:inherit;font-size:15px;text-decoration:underline;text-underline-offset:4px;cursor:pointer}
-.cue{display:flex;flex-direction:column;align-items:center;gap:6px;font-weight:600}
-.cue i{width:3px;height:30px;border-radius:3px;background:#FF8A4C;transform-origin:50% 0;animation:cue 2s ease-in-out infinite}
-@keyframes cue{0%{transform:scaleY(0)}
-55%{transform:scaleY(1)}
-100%{transform:scaleY(1);opacity:0}}
+.foot{position:absolute;left:0;right:0;bottom:0;margin:0;padding:0 0 10px;display:flex;justify-content:center}
+/* "scroll", written by the page's own thread; the pen at its end points the way */
+.cue{--top:calc(76px + clamp(36px,5.1vw,68px) + clamp(180px,32vh,264px));display:block;padding:0;border:0;border-radius:14px;background:none;cursor:pointer}
+.cue svg{display:block;height:clamp(66px,calc(100vh - var(--top) - 255px),150px);width:auto;overflow:visible}
+.wr,.run{fill:none;stroke-linecap:round;stroke-linejoin:round}
+.wr{stroke-width:4;stroke-dasharray:1 1;animation:write 2.8s .5s cubic-bezier(.45,.1,.4,1) both}
+.run{stroke:#fff;stroke-width:4;stroke-dasharray:.05 1.05;stroke-dashoffset:.06;opacity:0;animation:run 5s 3.6s ease-in-out infinite}
+.nib{animation:nib-in .5s 3s ease-out both,nib 2.5s 3.6s ease-in-out infinite}
+.cue:hover .wr{stroke-width:5}
+@keyframes write{from{stroke-dashoffset:1}to{stroke-dashoffset:0}}
+@keyframes run{0%{stroke-dashoffset:.06;opacity:0}8%{opacity:.95}50%{opacity:.95}60%,100%{stroke-dashoffset:-1;opacity:0}}
+@keyframes nib-in{from{opacity:0}to{opacity:1}}
+@keyframes nib{0%,100%{transform:translateY(-5px)}50%{transform:translateY(0)}}
 .sheet{position:absolute;inset:0;z-index:3;pointer-events:none}
 .bg{position:absolute;border-radius:10px;background:#fff;box-shadow:0 24px 80px rgba(96,62,220,.38)}
 .ink{position:absolute;inset:-7px;width:calc(100% + 10px);height:calc(100% + 10px);overflow:visible}
@@ -79,9 +84,9 @@ button,input{font:inherit}
 .card{top:calc(72px + 2*clamp(36px,5.1vw,68px) + min(30vw + 120px,28vh))}
 .act{gap:4px 16px}
 .act .go{padding:0 20px}
-.foot{grid-template-columns:1fr auto}
-.foot>span:first-child{display:none}
-.cue{align-items:start}
+.cue{--top:calc(72px + 2*clamp(36px,5.1vw,68px) + min(30vw + 120px,28vh))}
+
+
 .say{left:20px;right:20px;width:auto;top:74px}
 .say h2{font-size:clamp(27px,7.6vw,48px)}
 .say p{margin-top:8px;max-width:none;font-size:16.5px;line-height:1.4}
@@ -97,7 +102,7 @@ button,input{font:inherit}
 .n2 p{padding:10px 12px 10px 14px}
 .src{font-size:16px;line-height:1.4}
 .n2 .tip{font-size:16px;line-height:1.35;padding-left:20px}}
-@media (prefers-reduced-motion:reduce){.cue i{animation:none}}
+@media (prefers-reduced-motion:reduce){.wr,.nib,.run{animation:none}}
 .fb,.ff{display:block;visibility:hidden!important}
 .stage{--lw:min(62vw,clamp(210px,36vh,360px));--up:-.16}
 .hang{--on:0;position:absolute;z-index:4;left:50%;top:calc(var(--lw)*var(--up));width:var(--lw);margin-left:calc(var(--lw)/-2);transform-origin:50% 0;pointer-events:none;visibility:hidden}
@@ -117,3 +122,4 @@ main .quiet-link{display:inline-flex;align-items:center;min-height:48px;font-siz
 .privacy{position:absolute;right:clamp(20px,5vw,64px);bottom:14px;min-height:44px;display:inline-flex;align-items:center;font-size:15px;color:#DDD2F2;text-underline-offset:4px}
 .note [data-note]{display:contents}
 :focus-visible{outline:3px solid #FFB48C;outline-offset:3px}
+@media (max-width:899px) and (max-height:600px){.cue{display:none}}

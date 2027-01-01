@@ -29,7 +29,7 @@ function makeHand(draw, data, u, d) {
 class Landing extends LibraryScene {
   constructor() {
     super();
-    this.paused = false; this.fixed = new Set(); this.STILL = 40;
+    this.fixed = new Set(); this.STILL = 40;
     this.t = this.last = this.mx = this.my = this.px = this.py = 0;
     this.sc = $('story'); this.cv = $('scene'); this.mq = matchMedia('(prefers-reduced-motion: reduce)');
     const ctx = this.cv.getContext('2d'), stage = this.cv.parentElement;
@@ -43,15 +43,14 @@ class Landing extends LibraryScene {
     new ResizeObserver(fit).observe(stage);
     document.fonts.ready.then(fit);
     stage.addEventListener('pointermove', e => { const b = this.cv.getBoundingClientRect(); this.mx = (e.clientX - b.left) / b.width - .5; this.my = (e.clientY - b.top) / b.height - .5; });
-    /* a paused page, or one with reduced motion, still follows the scroll */
-    this.sc.addEventListener('scroll', () => { if (this.W && (this.paused || this.mq.matches)) { this.sp = null; this.repaint(); } }, { passive: true });
-    $('motion').onclick = () => { this.paused = !this.paused; $('motion').textContent = this.paused ? 'Play animation' : 'Pause animation'; };
+    /* with reduced motion, the page still follows the scroll */
+    this.sc.addEventListener('scroll', () => { if (this.W && this.mq.matches) { this.sp = null; this.repaint(); } }, { passive: true });
     document.querySelectorAll('[data-go]').forEach(b => { b.onclick = () => this.sc.scrollTo({ top: b.dataset.go * (this.sc.scrollHeight - this.sc.clientHeight), behavior: this.mq.matches ? 'auto' : 'smooth' }); });
     document.querySelectorAll('[data-fix]').forEach(b => { b.onclick = () => this.fix(b); });
     document.querySelectorAll('[data-pick]').forEach(b => { b.onclick = () => this.pick(Number(b.dataset.pick)); });
     const loop = now => {
       const dt = Math.min(50, now - (this.last || now)) / 1000; this.last = now;
-      if (!this.paused && !this.mq.matches && this.W) { this.t += dt; this.px += (this.mx - this.px) * .06; this.py += (this.my - this.py) * .06; this.repaint(); }
+      if (!this.mq.matches && this.W) { this.t += dt; this.px += (this.mx - this.px) * .06; this.py += (this.my - this.py) * .06; this.repaint(); }
       requestAnimationFrame(loop);
     };
     requestAnimationFrame(loop);
@@ -81,7 +80,7 @@ class Landing extends LibraryScene {
     E.hero.style.transform = E.card.style.transform = 'none'; E.sheet.style.transform = 'none';
     const r = this.r = at('.card'), nar = this.nar = W < 900, es = this.es = at('.essay'); this.fd = at('.fb');
     this.u = nar ? Math.max(6.2, W / 50) : Math.min(21, W / 66);
-    this.y = nar ? r.y - 5.6 * this.u - 8 : r.y + r.h * .5; this.cy = nar ? this.y - 1.6 * this.u : r.y + 6; const h1 = at('.hero h1'); this.k = Math.min(nar ? .5 : .56, (this.cy - h1.y - h1.h - 4) / 430); this.load();
+    this.y = nar ? r.y - 5.6 * this.u - 8 : r.y + r.h * .5; this.cy = nar ? this.y - 1.6 * this.u : r.y + 6; const h1 = at('.hero h1'); this.k = Math.max(.1, Math.min(nar ? .5 : .56, (this.cy - h1.y - h1.h - 4) / 430)); this.load();
     this.bk = nar ? { x: W / 2, y: HH - 52, w: Math.min(300, W * .7) } : { x: es.x + es.w / 2, y: HH - 88, w: 400 }; if (this.A) { this.ai = makeHand(drawAI, this.A, this.u, d); this.me = makeHand(drawMe, this.M, this.u, d); }
     const g = document.createElement('canvas').getContext('2d');
     const up = new Path2D('M0,0 C10,-60 50,-150 118,-168 C156,-172 156,-112 128,-70 C102,-34 50,-8 0,0Z'), lo = new Path2D('M0,0 C50,-12 112,-10 120,32 C125,72 92,104 66,92 C34,76 12,34 0,0Z');
@@ -225,7 +224,7 @@ class Landing extends LibraryScene {
    } c.restore();
       const bl = Math.sin(on(.03, .13) * 3.1416); if (bl > .01) { const g1 = c.createRadialGradient(cx, r.y + r.h / 2, 0, cx, r.y + r.h / 2, W * .6); g1.addColorStop(0, 'rgba(255,236,214,' + .8 * bl + ')'); g1.addColorStop(.3, 'rgba(166,141,255,' + .5 * bl + ')'); g1.addColorStop(1, 'rgba(106,72,234,0)'); c.fillStyle = g1; c.fillRect(0, 0, W, HH); }
     }
-    const lit0 = S < .945 ? 0 : S < .95 ? .7 : S < .956 ? .1 : S < .96 ? .85 : S < .964 ? .3 : 1; this.lon = this.lon == null || this.mq.matches || this.paused ? lit0 : this.lon + (lit0 - this.lon) * .4; E.hang.style.setProperty('--on', this.lon.toFixed(3)); show(E.hang, F > 0 ? 1 : 0, 'translateY(' + -(1 - F) * 110 + '%) rotate(' + Math.sin(t * .9) * 1.6 + 'deg)');
+    const lit0 = S < .945 ? 0 : S < .95 ? .7 : S < .956 ? .1 : S < .96 ? .85 : S < .964 ? .3 : 1; this.lon = this.lon == null || this.mq.matches ? lit0 : this.lon + (lit0 - this.lon) * .4; E.hang.style.setProperty('--on', this.lon.toFixed(3)); show(E.hang, F > 0 ? 1 : 0, 'translateY(' + -(1 - F) * 110 + '%) rotate(' + Math.sin(t * .9) * 1.6 + 'deg)');
     const bz = on(.945, .98); if (bz > 0) { if (!this.soft) { const z = 1 / 7, v = this.soft = document.createElement('canvas'); v.width = Math.ceil(W * z); v.height = Math.ceil(HH * z); const b = v.getContext('2d'); b.setTransform(z, 0, 0, z, 0, 0); this.library(b, W, HH, 3, 4, this.step * 6, 1, .12); } c.globalAlpha = bz; c.imageSmoothingQuality = 'high'; c.drawImage(this.soft, 0, 0, this.soft.width * 7, this.soft.height * 7); const g = c.createRadialGradient(W / 2, HH * .5, Math.min(W, HH) * .3, W / 2, HH * .5, Math.max(W, HH) * .62); g.addColorStop(0, 'rgba(13,5,38,.1)'); g.addColorStop(1, 'rgba(13,5,38,.78)'); c.fillStyle = g; c.fillRect(0, 0, W, HH); c.globalAlpha = 1; }
     if (F > 0) { this.scene(c, W, HH, t, this.lon * F, this.ly, F, W > 999, this.lw, 1); this.scene(c, W, HH, t, this.lon * F, this.ly, F, W > 999, this.lw, 2); }
     if (F < 0) { const fx = fd.x + fd.w / 2, fy = fd.y + fd.h * .5, R = fd.w * 1.25, g = c.createRadialGradient(0, 0, 0, 0, 0, R); c.save(); c.globalAlpha = F * (.75 + .25 * T); c.translate(fx, fy); c.scale(1.35, .72); g.addColorStop(0, 'rgba(132,98,255,.9)'); g.addColorStop(.45, 'rgba(84,52,200,.42)'); g.addColorStop(1, 'rgba(60,34,160,0)'); c.fillStyle = g; c.fillRect(-R, -R, 2 * R, 2 * R); c.restore(); }
@@ -249,7 +248,7 @@ class Landing extends LibraryScene {
     if (cur !== this.cur) { this.cur = cur; E.es.dataset.tool = cur; E.nb.forEach((b, i) => { b.setAttribute('aria-current', i + 1 === cur ? 'step' : 'false'); }); } show(E.nav, on(.375, .4) * (1 - on(.86, .88)));
     const up = (1 - F) * (HH - fd.y + 40), give = Math.sin(Math.max(0, Math.min(1, (S - .965) / .03)) * 3.1416) * 7, ft = 'translateY(' + (up + give) + 'px)'; show(E.fb, F > 0 ? 1 : 0, ft); show(E.ff, F > 0 ? 1 : 0, ft + ' perspective(900px) rotateX(' + -24 * F * (1 - on(.96, .99)) + 'deg)');
     /* the pencil points at the next mistake, then ticks the finished page */
-    const pp = on(.385, .42) * (1 - on(.485, .51)); if (pp > 0) { const nx = this.w.find((w) => w.classList.contains('fix')), ty = nx ? es.y + nx.offsetTop + nx.offsetHeight * .6 : es.y + es.h - 46, tx = nx ? es.x + (nar ? 15 : 34) : es.x + es.w - 46; this.ty = this.ty == null ? ty : this.ty + (ty - this.ty) * .14; this.tx = this.tx == null ? tx : this.tx + (tx - this.tx) * .14; if (this.mq.matches || this.paused) { this.ty = ty; this.tx = tx; }
+    const pp = on(.385, .42) * (1 - on(.485, .51)); if (pp > 0) { const nx = this.w.find((w) => w.classList.contains('fix')), ty = nx ? es.y + nx.offsetTop + nx.offsetHeight * .6 : es.y + es.h - 46, tx = nx ? es.x + (nar ? 15 : 34) : es.x + es.w - 46; this.ty = this.ty == null ? ty : this.ty + (ty - this.ty) * .14; this.tx = this.tx == null ? tx : this.tx + (tx - this.tx) * .14; if (this.mq.matches) { this.ty = ty; this.tx = tx; }
       if (!nx) { const g = Math.min(1, Math.max(0, 1 - Math.abs(tx - this.tx) / 120)), X = es.x + es.w - 84, Y = es.y + es.h - 52; o.strokeStyle = '#D9541A'; o.lineWidth = 6; o.lineCap = o.lineJoin = 'round'; o.globalAlpha = pp; o.beginPath(); o.moveTo(X, Y); o.lineTo(X + 14 * Math.min(1, g * 2), Y + 16 * Math.min(1, g * 2)); if (g > .5) o.lineTo(X + 14 + 34 * (g * 2 - 1), Y + 16 - 42 * (g * 2 - 1)); o.stroke(); o.globalAlpha = 1; }
       this.pencil(o, this.tx - (1 - pp) * 260 + Math.sin(t * 2.4) * 3, this.ty + (1 - pp) * 200, nx ? 2.27 : 1.1, nar ? 110 : 150); }
     /* each matching word in the source is tied to the same word in the essay */
