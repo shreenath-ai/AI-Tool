@@ -19,16 +19,16 @@ button,input{font:inherit}
 .foot{position:absolute;left:0;right:0;bottom:0;margin:0;padding:0 0 10px;display:flex;justify-content:center}
 /* "scroll", written by the page's own thread; the pen at its end points the way */
 .cue{--top:calc(76px + clamp(36px,5.1vw,68px) + clamp(180px,32vh,264px));display:block;padding:0;border:0;border-radius:14px;background:none;cursor:pointer}
-.cue svg{display:block;height:clamp(66px,calc(100vh - var(--top) - 255px),150px);width:auto;overflow:visible}
-.wr,.run{fill:none;stroke-linecap:round;stroke-linejoin:round}
-.wr{stroke-width:4;stroke-dasharray:1 1;animation:write 2.8s .5s cubic-bezier(.45,.1,.4,1) both}
-.run{stroke:#fff;stroke-width:4;stroke-dasharray:.05 1.05;stroke-dashoffset:.06;opacity:0;animation:run 5s 3.6s ease-in-out infinite}
-.nib{animation:nib-in .5s 3s ease-out both,nib 2.5s 3.6s ease-in-out infinite}
-.cue:hover .wr{stroke-width:5}
-@keyframes write{from{stroke-dashoffset:1}to{stroke-dashoffset:0}}
-@keyframes run{0%{stroke-dashoffset:.06;opacity:0}8%{opacity:.95}50%{opacity:.95}60%,100%{stroke-dashoffset:-1;opacity:0}}
-@keyframes nib-in{from{opacity:0}to{opacity:1}}
-@keyframes nib{0%,100%{transform:translateY(-5px)}50%{transform:translateY(0)}}
+.cue svg{display:block;height:clamp(56px,calc(100vh - var(--top) - 255px),84px);width:auto;overflow:visible}
+.wr{fill:none;stroke-width:5;stroke-linecap:round;stroke-linejoin:round;stroke-dasharray:1 1.1;animation:write 11s .4s infinite both}
+.pen{offset-path:path("M4 57C12 50 20 42 24 32C23 42 33 47 29 56C26 63 15 62 13 55C20 63 36 58 46 47C50 37 59 32 66 36C69 39 66 43 63 41C57 32 45 42 48 53C51 64 66 60 76 47C79 42 81 36 82 31C84 37 90 38 97 36C91 45 89 54 94 58C100 61 107 54 112 46C116 37 122 33 129 35C117 32 109 45 113 54C118 64 132 59 133 47C134 38 128 33 124 37C128 45 138 44 146 39C160 31 172 9 164 3C156 -1 151 28 152 47C153 62 163 61 171 49C182 33 194 9 186 3C178 -1 173 28 174 47C175 62 188 63 198 54C214 42 222 66 184 73C150 79 106 70 106 92V136");offset-distance:100%;offset-rotate:0deg;animation:pen 11s .4s infinite both,ink 11s .4s infinite both}
+.nib{animation:nib 2.2s ease-in-out infinite}
+.cue:hover .wr{stroke-width:6.5}
+/* the pen writes the word, waits at the end, then pulls the line down and starts again */
+@keyframes write{0%{stroke-dashoffset:1;animation-timing-function:cubic-bezier(.4,.1,.5,1)}30%,88%{stroke-dashoffset:.008;animation-timing-function:ease-in}97%,100%{stroke-dashoffset:-1.02}}
+@keyframes pen{0%{offset-distance:0%;offset-rotate:32deg;animation-timing-function:cubic-bezier(.4,.1,.5,1)}30%,100%{offset-distance:100%;offset-rotate:0deg}}
+@keyframes ink{0%,99%,100%{opacity:0}2%,96%{opacity:1}}
+@keyframes nib{0%,100%{transform:none}50%{transform:translateY(5px)}}
 .sheet{position:absolute;inset:0;z-index:3;pointer-events:none}
 .bg{position:absolute;border-radius:10px;background:#fff;box-shadow:0 24px 80px rgba(96,62,220,.38)}
 .ink{position:absolute;inset:-7px;width:calc(100% + 10px);height:calc(100% + 10px);overflow:visible}
@@ -102,7 +102,7 @@ button,input{font:inherit}
 .n2 p{padding:10px 12px 10px 14px}
 .src{font-size:16px;line-height:1.4}
 .n2 .tip{font-size:16px;line-height:1.35;padding-left:20px}}
-@media (prefers-reduced-motion:reduce){.wr,.nib,.run{animation:none}}
+@media (prefers-reduced-motion:reduce){.wr,.pen,.nib{animation:none}}
 .fb,.ff{display:block;visibility:hidden!important}
 .stage{--lw:min(62vw,clamp(210px,36vh,360px));--up:-.16}
 .hang{--on:0;position:absolute;z-index:4;left:50%;top:calc(var(--lw)*var(--up));width:var(--lw);margin-left:calc(var(--lw)/-2);transform-origin:50% 0;pointer-events:none;visibility:hidden}
