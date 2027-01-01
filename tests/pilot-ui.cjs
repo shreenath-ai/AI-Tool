@@ -15,7 +15,7 @@ async function run(browser) {
   const page = await browser.newPage({viewport:{width:1366,height:840}});
   page.setDefaultTimeout(4000);
   const errors = [], sent = [];
-  let configured = true, signedIn = true, expired = false, setup = false, detector = {id:'test',version:'1',limitations:[]};
+  let configured = true, signedIn = true, expired = false, setup = false, humanizer = true, detector = {id:'test',version:'1',limitations:[]};
   let delayPreview;
   page.on('pageerror', e => errors.push(e.message));
   page.on('console', m => { if (/Content Security Policy/i.test(m.text())) errors.push(m.text()); });
@@ -32,7 +32,7 @@ async function run(browser) {
       return route.fulfill({path:path.join(__dirname,'..',pages[key]||key.slice(1)),headers:{'Content-Security-Policy':csp}});
     }
     let json;
-    if (key==='/api/me') json={authenticated:signedIn,setup_required:setup,name:'Tester',detector,web_search_configured:configured,grammar:{version:'test',variants:{'en-GB':'British English','en-US':'American English'},disabled_rules:{EN_QUOTES:'curly quotes'},disabled_categories:{}}};
+    if (key==='/api/me') json={authenticated:signedIn,setup_required:setup,name:'Tester',detector,humanizer,web_search_configured:configured,grammar:{version:'test',variants:{'en-GB':'British English','en-US':'American English'},disabled_rules:{EN_QUOTES:'curly quotes'},disabled_categories:{}}};
     else if (key==='/api/documents') json=docs;
     else if (key==='/api/logout') { signedIn=false; json={}; }
     else if (['/api/login','/api/register','/api/setup'].includes(key)) {
@@ -180,17 +180,17 @@ async function run(browser) {
     await page.setViewportSize({width,height:844});
     await checkWidth();
   }
-  for(const choice of ['Grammar','Similarity','Humanizer','AI check']) assert.equal(await page.locator('nav').getByText(choice,{exact:true}).count(),1);
+  for(const choice of ['Grammar','Similarity','AI check']) assert.equal(await page.locator('nav').getByText(choice,{exact:true}).count(),1);
+  assert.equal(await page.locator('nav button').count(),3);
   await page.emulateMedia({reducedMotion:'reduce'});
   await page.reload();
   await button('story').evaluate(n=>{n.scrollTop=.43*(n.scrollHeight-n.clientHeight);});
   for(const word of ['leave','in evening.','have missed']) await page.getByRole('button',{name:word,exact:true}).click();
   await page.getByText('That is all three, and it is still your essay.').waitFor();
-  await button('story').evaluate(n=>{n.scrollTop=.7*(n.scrollHeight-n.clientHeight);});
-  await page.getByRole('button',{name:'Use this'}).click();
-  await page.getByText('Changed, because you said yes.').waitFor();
-  await page.getByRole('button',{name:'Go back to mine'}).click();
-  await page.getByText('Your sentence stays as it is.').waitFor();
+  for(const [tool,title] of [['Similarity','Then see what matches'],['AI check','Last, the AI check'],['Grammar','First, fix small mistakes']]){
+    await page.getByRole('button',{name:tool,exact:true}).click();
+    await page.getByRole('heading',{name:title}).waitFor();
+  }
   await page.locator('header a').click();
   await page.waitForURL('**/sign-in');
   for(const width of [320,390,820,1280]){
@@ -251,11 +251,18 @@ async function run(browser) {
   assert.equal(await button('workspace').count(),0);
   signedIn=true;
   detector=null;
+  humanizer=false;
   await page.goto(origin);
   await button('detector-status').waitFor();
   assert.match(await button('detector-status').textContent(),/Not trained yet/);
   assert(await button('detector-check').isDisabled());
   assert(!await button('detector-check').isChecked());
+  // This version has no Humanizer: no tab, no help text, and no old revision in the history.
+  assert(await page.locator('[data-tab=rewrite]').isHidden());
+  assert(await button('method-humanizer').isHidden());
+  await page.locator('[data-tab=activity]').click();
+  await page.getByText('Grammar check',{exact:true}).waitFor();
+  assert.equal(await page.getByText('Revision candidate',{exact:true}).count(),1);
   await checkWidth();
   assert.deepEqual(errors,[]);
   console.log('Offline pilot UI checks passed');

@@ -111,6 +111,8 @@ WRITINGLAB_SECURE_COOKIE=1
 WRITINGLAB_MODEL_THREADS=$THREADS
 # Accounts including the owner. Without this line only 3 are allowed. Set it for the student beta (docs/CAPACITY.md).
 # WRITINGLAB_MAX_ACCOUNTS=31
+# The Humanizer is not part of this version. 1 switches it on.
+# WRITINGLAB_HUMANIZER=1
 # Humanizer revisions per student in any 24 hours (0 or no line: no limit).
 # WRITINGLAB_DAILY_REVISIONS=20
 # Web search stays off until the provider's terms are reviewed (docs/PILOT-PRIVACY.md).

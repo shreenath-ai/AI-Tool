@@ -8,7 +8,7 @@ An invite-only beta on a real website by **1 January 2027**, for international s
 
 ## Founder decisions
 
-- All three tools ship: **AI detector, similarity check, humanizer**. Do not drop or hide one.
+- **This version has three tools only: grammar checker, similarity check, AI detector** (founder, 1 January 2027: "nothing else in this version"). This replaces the earlier "AI detector, similarity check, humanizer". The Humanizer is switched off, not deleted: `WRITINGLAB_HUMANIZER=1` (or `start-beta.ps1 -Humanizer`) brings it back. The detector still shows "Not trained yet".
 - **Free only.** No paid server, API or service. Keep pay-as-you-go disabled everywhere.
 - **Detector: open-weight models only** (14 December). No ChatGPT, Claude or Gemini output in training or testing. The detector page must say its results on those models are unknown.
 - **Hosting: Oracle Cloud Always Free** (14 December). The founder creates the account (Ampere A1, 2 OCPU, 12 GB, Ubuntu 24.04; steps in `docs/ORACLE-SETUP.md`). Home region: **UK South (London)**, chosen because most students are studying abroad; Frankfurt or Amsterdam if London has no capacity. Host name: decide when the server is ready (free DuckDNS suggested). Backup only if Oracle has no capacity: founder's PC with a Cloudflare quick tunnel.
@@ -38,7 +38,7 @@ An invite-only beta on a real website by **1 January 2027**, for international s
 | Detector data | Rights to human training text are not cleared (local research only) | Retrain on permitted text | Human data done: 3,184 CC0/CC BY items, splits and sealed test (see `docs/DETECTOR-PLAN.md`); AI text and non-native student text still needed |
 | Detector quality | Caught 2 of 39 AI texts | Improve and test on fresh data | **Paused until after the beta** (founder, 22 December; no training or AI-text generation). The beta shows the check switched off with "Not trained yet". Sealed test unopened |
 | Similarity | Exact matches of 12+ words only | Near-match and quote handling | Done (merge d844e95) |
-| Humanizer | Can change meaning unnoticed | Clear warnings | Done, but about 1 in 4 harmful edits in the fresh set still gets no warning (16 of 21 caught), so students must check the meaning themselves |
+| Humanizer | Can change meaning unnoticed | Clear warnings | **Not in this version** (1 January 2027). Warnings done, but about 1 in 4 harmful edits in the fresh set still gets no warning (16 of 21 caught), so students must check the meaning themselves |
 | Hosting | Loopback only | HTTPS server, secure cookies, allowed hosts | Kit done and tested in a local Ubuntu 24.04 system (`deploy/linux/`); needs the server and a host name. First student test: founder's PC (`deploy/windows/`), ready and tested locally; the real link is not opened yet |
 | Safety | Parser and URL fetcher not isolated, no parser memory limit | Fix before outside uploads | Done (PR #3); low-privilege service account still needed on the host |
 | Privacy | No privacy notice | Write it; review provider terms | Page rewritten on 31 December for the PC test, with Cloudflare named. Needs from the founder: operator name, contact email, end date; and a GDPR check |

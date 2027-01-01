@@ -13,6 +13,7 @@ from fastapi.staticfiles import StaticFiles
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 from pydantic import BaseModel, Field
 from . import __version__
+from . import config
 from . import db
 from . import grammar
 from .config import ROOT, DATA, MODELS, MAX_BYTES, MAX_ACCOUNTS, SECURE_COOKIE, ALLOWED_HOSTS, check_deployment
@@ -132,6 +133,7 @@ def me(request: Request):
         return {"authenticated": False, "setup_required": count == 0}
     detector = MODELS / "detector" / "manifest.json"
     return {"authenticated": True, "name": account["name"], "csrf": account["csrf"], "admin": bool(account["admin"]),
+            "humanizer": config.HUMANIZER,
             "detector": db.read_json(detector) if detector.exists() else None,
             "rewriter": db.read_json(MODELS / "rewriter.json") if (MODELS / "rewriter.json").exists() else None,
             "grammar": {"checker": "LanguageTool (local)", "variants": grammar.VARIANTS, "version": grammar.GRAMMAR_VERSION,
@@ -315,6 +317,10 @@ def analyse(body: Analysis, request: Request):
         job = db.new_job(con, account["id"], body.version_id, "analyse", body.model_dump(exclude={"version_id"}), request.headers.get('idempotency-key'))
     return {"job_id": job}
 
+def humanizer_only():
+    if not config.HUMANIZER:
+        raise HTTPException(404, "HUMANIZER_OFF: This tool is not part of this version.")
+
 class Revision(BaseModel):
     version_id: str
     start: int = Field(ge=0)
@@ -324,6 +330,7 @@ class Revision(BaseModel):
 @app.post("/api/revisions", status_code=202)
 def revise(body: Revision, request: Request):
     account = user(request, True)
+    humanizer_only()
     with db.connection() as con:
         con.execute("BEGIN IMMEDIATE")
         owned_version(con, account["id"], body.version_id, True)
@@ -349,6 +356,7 @@ class Acceptance(BaseModel):
 @app.post("/api/revisions/{job_id}/accept", status_code=201)
 def accept(job_id: str, body: Acceptance, request: Request):
     account = user(request, True)
+    humanizer_only()
     if not body.reviewed:
         raise HTTPException(422, "Review the entire candidate before accepting.")
     from .extract import extract

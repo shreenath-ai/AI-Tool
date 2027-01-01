@@ -18,7 +18,7 @@ All must be "yes". If one is "no", fix it or move the week.
 | Off-server backup and restore tested on the server | Run the restore drill once on the real host | ☐ |
 | Detector shows "Not trained yet" (unless the new detector passed its gate) | Analyse a test file | ☐ |
 | Optional web search is off | No `TAVILY_API_KEY` in the env file | ☐ |
-| Invite → sign up → upload → analyse → Humanizer → accept → export works end to end | Do it yourself with a fresh account | ☐ |
+| Invite → sign up → upload → analyse → Grammar → accept → export works end to end | Do it yourself with a fresh account | ☐ |
 | You can delete a student's account and documents on request | Try it on a test account | ☐ |
 
 ## 2. Who to invite
@@ -31,7 +31,7 @@ All must be "yes". If one is "no", fix it or move the week.
 
 > Hi [NAME],
 >
-> I'm building **Submitoo**, a free writing tool for international students. It checks your draft for copied wording (similarity), suggests clearer rewording that you review before keeping (Humanizer), and has an early, experimental AI-writing detector.
+> I'm building **Submitoo**, a free writing tool for international students. It checks your draft for copied wording (similarity), suggests grammar fixes that you review before keeping, and will have an experimental AI-writing detector (still being trained, so it is switched off for now).
 >
 > Could you try it between 27 and 31 December and tell me what is confusing or broken? It takes about 30 minutes.
 >
@@ -51,7 +51,7 @@ All must be "yes". If one is "no", fix it or move the week.
 2. Upload a draft (Word, PDF or text). Check the preview: is your text complete and in the right order?
 3. Run the similarity check against a source you used (upload it or paste its web link). Do the matches make sense?
 4. Run the AI detector, if it is switched on. Read the explanation. Did you understand that it is experimental and shows passage scores, not a verdict?
-5. Open Humanizer on one paragraph. Look at every change and the warnings. Accept only changes you agree with, then save.
+5. Open Grammar and check your draft. Look at every suggestion. Accept only the ones you agree with, then save.
 6. Download your new version. Then delete the document.
 
 ## 5. Feedback form questions
@@ -59,14 +59,14 @@ All must be "yes". If one is "no", fix it or move the week.
 1. Which tasks did you finish? (1-6, tick)
 2. Where did you get stuck or confused? (free text, with the task number)
 3. Did anything look wrong: wrong matches, missing text, a change that altered your meaning? (free text; please don't paste personal details)
-4. Humanizer: did any suggested change alter your meaning? ☐ No ☐ Yes, and the warning caught it ☐ Yes, and there was no warning
+4. Grammar: was any suggestion wrong, or did one change your meaning? ☐ No ☐ Yes (please give the sentence if you are happy to)
 5. Did you understand what the AI detector score means? ☐ Yes ☐ Partly ☐ No (and what did you think it meant?)
 6. How easy was the site to use? 1 (very hard) – 5 (very easy)
 7. Device and browser: ☐ Phone ☐ Laptop, browser: ____
 8. Would you use it for your next assignment? ☐ Yes ☐ Maybe ☐ No. Why?
 9. Anything else?
 
-Question 4 "Yes, and there was no warning" and question 5 "No" are the most important answers: they point to harm, not just inconvenience.
+Question 4 "Yes" and question 5 "No" are the most important answers: they point to harm, not just inconvenience.
 
 ## 6. Every day of the week
 
@@ -77,7 +77,7 @@ Question 4 "Yes, and there was no warning" and question 5 "No" are the most impo
 
 | Severity | Meaning | Example | Before 1 January? |
 |---|---|---|---|
-| 1 | Harm or data risk | Wrong person sees a document; Humanizer changes meaning with no warning; detector shown as a verdict | Must fix |
+| 1 | Harm or data risk | Wrong person sees a document; a saved grammar fix changes text the student did not accept; detector shown as a verdict | Must fix |
 | 2 | Task cannot be finished | Upload fails for a normal Word file; export broken | Must fix, or remove that path |
 | 3 | Confusing but possible | Unclear wording, slow page | Fix if time allows |
 | 4 | Nice to have | New feature ideas | Later |

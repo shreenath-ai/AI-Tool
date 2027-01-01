@@ -2,7 +2,7 @@
 
 Submitoo was called Writing Lab until 1 January 2027. The code keeps the old internal name on purpose: the `writinglab` package, `WRITINGLAB_*` settings, `writinglab-*` services, data folders and database file.
 
-A local-first writing-analysis prototype: an owned trained detector, evidence-backed exact similarity, a separate local humanizer and a local grammar checker.
+A local-first writing-analysis prototype: an owned trained detector, evidence-backed exact similarity and a local grammar checker. A separate local humanizer is built but switched off in this version; set `WRITINGLAB_HUMANIZER=1` before starting to use it.
 
 **Current state: local research build, not a launch-ready public service.** No Turnitin integration or bypass claim. No hosting account, paid API, or GPU is required to run the local build.
 
@@ -28,7 +28,7 @@ The app and model listen on loopback only. Do not expose them publicly or bind t
 2. Review extraction, omissions and reading order; confirm English-language prose. Language is user-declared, not automatically verified.
 3. Analyse with our trained research model and/or exact similarity. Upload and confirm references first, or supply public HTML/plain-text URLs.
 4. Open Grammar to check grammar and spelling with LanguageTool running on this machine. Accept the suggestions you agree with, tick the review box and save them as a new version; nothing changes before that. See [docs/GRAMMAR.md](docs/GRAMMAR.md).
-5. Open Humanizer, select a passage and generate a local candidate. Review the diff and individual item changes, then explicitly save a new immutable version.
+5. Only with `WRITINGLAB_HUMANIZER=1`: open Humanizer, select a passage and generate a local candidate. Review the diff and individual item changes, then explicitly save a new immutable version.
 6. View Activity for durable job states, cancellation and reproducibility exports. Document versions export as TXT.
 
 The local model is Qwen2.5-1.5B-Instruct, Q4_K_M GGUF, run with CPU llama.cpp. We build the workflow, not its foundation model. Downloaded artifacts and numerical detector weights stay under `models/` and are excluded from Git.

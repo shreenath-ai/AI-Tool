@@ -6,7 +6,7 @@ button,input{font:inherit}
 .br{display:none}
 .sc{height:100vh;overflow-y:auto;overflow-x:hidden;background:#0D0719}
 .sc:focus{outline:none}
-.long{height:1040vh}
+.long{height:937vh}
 .cv2{position:absolute;inset:0;z-index:6;width:100%;height:100%;pointer-events:none}
 .lo{background:#fff!important;border-radius:3px;box-shadow:0 0 0 7px #fff,0 12px 26px 6px rgba(8,2,30,.45);border-bottom-color:transparent!important}
 .stage{position:sticky;top:0;height:100vh;min-height:560px;overflow:hidden;color:#F7F1FF;background:#150C2A}
@@ -42,25 +42,18 @@ button,input{font:inherit}
 .say p{margin:20px 0 0;max-width:450px;text-wrap:balance;font-size:20px;line-height:1.5;color:#E4DBF8}
 .note{position:absolute;z-index:4;right:clamp(20px,5vw,64px);top:calc(50% + 144px);width:min(600px,48vw);box-sizing:border-box;min-height:84px;padding:16px 24px;border-radius:10px;background:#FF8A4C;color:#1C1230;font-size:19px;line-height:1.4;text-wrap:pretty;display:flex;flex-direction:column;justify-content:center;gap:8px;visibility:hidden}
 .note p{margin:0}
-@media (min-width:900px){.n2{left:clamp(20px,5vw,64px);right:auto;top:calc(50% + 92px);width:min(41vw,520px)}
-.n3{left:50%;right:auto;margin-left:-230px;width:460px;top:calc(50% + 156px)}}
+@media (min-width:900px){.n2{left:clamp(20px,5vw,64px);right:auto;top:calc(50% + 92px);width:min(41vw,520px)}}
 .n2{display:grid;grid-template-columns:1fr 1fr;gap:0;padding:0;border-radius:6px;color:#231733;background:linear-gradient(90deg,#fff 0,#F4EFFF 42%,#BDB0EA 50%,#F4EFFF 58%,#fff 100%);box-shadow:0 0 0 7px #C2410C,0 26px 60px rgba(8,2,30,.6)}
 .n2 p{padding:16px 20px}
 .src{font:400 17px/1.55 Literata,Georgia,serif}
 .src b{display:block;font-family:'Bricolage Grotesque','Segoe UI',sans-serif;font-size:16px;margin-bottom:4px}
 .n2 mark{background:#CFC0FF;color:#1C1230}
 .n2 .tip{font-size:17px;padding-left:28px;align-self:center}
-.n3{background:#fff;color:#231733;box-shadow:0 22px 60px rgba(8,2,30,.5)}
-.n3 b{margin-right:6px;color:#B03A0A}
-.ch{display:flex;flex-wrap:wrap;gap:10px}
-.ch button{min-height:44px;padding:0 18px;border:1.5px solid #7C66F0;border-radius:10px;background:transparent;color:#2B1670;font-weight:600;font-size:16px;cursor:pointer}
-.ch .yes{border-color:transparent;background:linear-gradient(#7857F2,#4F2BD0);color:#fff;box-shadow:inset 0 1.5px 1px rgba(255,255,255,.55),inset 0 0 0 1.5px rgba(205,189,255,.45),0 8px 22px rgba(40,14,130,.45)}
-.in:hover,.go:hover,.ch .yes:hover{filter:brightness(1.14);opacity:1}
-.n4{background:#F8F5FF;border:3px dotted #7C66F0}
-.s2,.s3,.s4{transition:background .5s,box-shadow .5s}
+.in:hover,.go:hover{filter:brightness(1.14);opacity:1}
+.n3{background:#F8F5FF;border:3px dotted #7C66F0}
+.s2,.s3{transition:background .5s,box-shadow .5s}
 .essay[data-tool="2"] .s2{background:#CFC0FF;box-shadow:.14em 0 0 #CFC0FF,-.14em 0 0 #CFC0FF}
-.essay[data-tool="3"] .s3{background:#FFD3B8;box-shadow:.14em 0 0 #FFD3B8,-.14em 0 0 #FFD3B8}
-.essay[data-tool="4"] .s4{background:radial-gradient(circle,#7C66F0 1.5px,transparent 2px) 0 100%/7px 5px repeat-x}
+.essay[data-tool="3"] .s3{background:radial-gradient(circle,#7C66F0 1.5px,transparent 2px) 0 100%/7px 5px repeat-x}
 .essay:not([data-tool="1"]) .fix{background:none}
 .nav{position:absolute;z-index:4;left:clamp(20px,5vw,64px);bottom:18px;display:flex;gap:6px 22px;color:#fff;visibility:hidden}
 .nav button{min-height:44px;padding:0;border:0;border-bottom:3px solid transparent;background:none;color:#D5CAF2;font-size:17px;cursor:pointer}
@@ -88,7 +81,6 @@ button,input{font:inherit}
 .nav{left:20px;right:20px;bottom:10px;justify-content:space-between;gap:0}
 .nav button{font-size:16px}
 @media (max-height:740px){.nav{display:none}}
-.ch button{padding:0 14px}
 .essay{left:16px;right:16px;width:auto;top:204px;margin:0;height:min(290px,40vh);padding:20px 20px}
 .ti{font-size:24px;margin-bottom:6px}
 .es{font-size:clamp(15px,2.15vh,19px);line-height:1.66}
@@ -111,7 +103,6 @@ main .name{font-weight:750;font-size:22px}
 main .big{margin:0;font-weight:700;font-size:clamp(36px,5.1vw,68px);line-height:1;letter-spacing:-.035em}
 main .card-title{margin:0;font-size:25px;line-height:1.15;letter-spacing:-.015em}
 main .card-help{margin:0;font-size:16px;color:#55476B}
-main .draft-link{display:inline-flex;align-items:center;min-height:48px;font-size:17px;color:#4A36B8;text-underline-offset:4px}
 main .say-title{margin:0;font-family:Literata,Georgia,serif;font-weight:500;letter-spacing:-.03em}
 main .flat{margin:0}
 main .quiet-link{display:inline-flex;align-items:center;min-height:48px;font-size:17px;text-underline-offset:4px}

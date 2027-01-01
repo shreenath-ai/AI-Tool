@@ -6,9 +6,10 @@ Runs the small student test from this PC, separate from the everyday app started
   .\stop.ps1 -Beta                                    stop everything, including the public link
 
 It keeps its own database and settings in runtime\beta, never loads the detector, and keeps web search off.
+The Humanizer is not part of this version: it and its language model start only with -Humanizer.
 See deploy\windows\README.md.
 #>
-param([switch]$Online, [ValidateRange(1,500)][int]$MaxAccounts = 3, [ValidateRange(0,1000)][int]$DailyRevisions = 20)
+param([switch]$Online, [ValidateRange(1,500)][int]$MaxAccounts = 3, [ValidateRange(0,1000)][int]$DailyRevisions = 20, [switch]$Humanizer)
 $ErrorActionPreference = 'Stop'
 $root = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..\..'))
 $python = Join-Path $root '.venv\Scripts\python.exe'
@@ -33,6 +34,7 @@ if (Test-Path -LiteralPath (Join-Path $models 'detector')) { throw "Remove $mode
 $settings = @{
     WRITINGLAB_DATA = $data; WRITINGLAB_MODELS = $models; WRITINGLAB_SECURE_COOKIE = '1'
     WRITINGLAB_ALLOWED_HOSTS = '127.0.0.1,localhost'; WRITINGLAB_MAX_ACCOUNTS = "$MaxAccounts"
+    WRITINGLAB_HUMANIZER = $(if ($Humanizer) { '1' } else { '0' })
     WRITINGLAB_DAILY_REVISIONS = "$DailyRevisions"; TAVILY_API_KEY = $null
     WRITINGLAB_LLAMA_URL = $null; WRITINGLAB_GRAMMAR_URL = $null
 }
@@ -76,9 +78,9 @@ try {
         if ($problems) { throw ("Not ready to go online:`n - " + ($problems -join "`n - ")) }
     }
 
-    Start-Part 'model' (Join-Path $root 'tools\llama-server.exe') @('-m', ('"' + (Join-Path $root 'models\qwen2.5-1.5b-instruct-q4_k_m.gguf') + '"'),
+    if ($Humanizer) { Start-Part 'model' (Join-Path $root 'tools\llama-server.exe') @('-m', ('"' + (Join-Path $root 'models\qwen2.5-1.5b-instruct-q4_k_m.gguf') + '"'),
         '--host', '127.0.0.1', '--port', '8081', '-t', '6', '-c', '4096', '-ngl', '0', '--parallel', '1',
-        '--api-key-file', ('"' + (Join-Path $data 'model.key') + '"'), '--cors-origins', 'http://127.0.0.1:8765', '--log-disable')
+        '--api-key-file', ('"' + (Join-Path $data 'model.key') + '"'), '--cors-origins', 'http://127.0.0.1:8765', '--log-disable') }
     $manifest = Join-Path $root 'models\languagetool\manifest.json'
     if (Test-Path -LiteralPath $manifest) {
         $lt = Get-Content -LiteralPath $manifest -Raw | ConvertFrom-Json

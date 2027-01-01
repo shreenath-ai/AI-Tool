@@ -17,6 +17,8 @@ def whole_number(name, default, low, high):
 
 # Accounts including the owner. Default keeps the early three-person pilot; raise it for the student beta.
 MAX_ACCOUNTS = whole_number("WRITINGLAB_MAX_ACCOUNTS", 3, 1, 500)
+# The Humanizer is not part of this version. 1 shows it and allows new revisions again.
+HUMANIZER = os.environ.get("WRITINGLAB_HUMANIZER", "0") == "1"
 # Humanizer revisions per student in any 24 hours. 0 means no limit.
 DAILY_REVISIONS = whole_number("WRITINGLAB_DAILY_REVISIONS", 0, 0, 1000)
 LLAMA_URL = os.environ.get("WRITINGLAB_LLAMA_URL", "http://127.0.0.1:8081")
