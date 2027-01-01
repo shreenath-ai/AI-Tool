@@ -65,7 +65,8 @@ def run(job_id):
                     with db.connection() as con:
                         owned = con.execute("SELECT v.id,d.title FROM versions v JOIN documents d ON d.id=v.document WHERE v.id=? AND d.owner=? AND v.reviewed=1", (ref, job["owner"])).fetchone()
                     if owned:
-                        references.append({"id": ref, "title": owned["title"], "text": db.extraction(ref)["text"], "kind": "uploaded_reference"})
+                        source = db.extraction(ref)
+                        references.append({"id": ref, "title": owned["title"], "text": source["text"], "kind": "uploaded_reference", "about": source.get("about"), "pages": source.get("pages")})
                     else:
                         result["errors"].append("REFERENCE_UNAVAILABLE: A selected reference was removed.")
                 urls = list(cfg["urls"])
@@ -88,7 +89,8 @@ def run(job_id):
                         references.append(fetch(url))
                     except ValueError as exc:
                         result["errors"].append(str(exc))
-                result["similarity"] = compare(ex["text"], references)
+                # What a source says about itself is for the citation only, not part of the comparison result.
+                result["similarity"] = compare(ex["text"], [{k: v for k, v in r.items() if k not in ("about", "pages")} for r in references])
                 if cfg.get("keep_sources"):
                     db.write_json(db.version_path(job["version"]) / "sources.json", references)
                 result["similarity"]["discovery"] = {"queries_attempted": len(cfg["search_queries"]), "urls_attempted": len(attempted),

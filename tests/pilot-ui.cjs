@@ -16,7 +16,8 @@ const details = { author: 'Hart, J.', year: '2021', title: 'Getting there', page
 /* A small stand-in for the server: one document with one thing to look at in every step. */
 function flow(state) {
   const step = (k, job, items, more) => state.done[k] ? { state: 'done', used: state.done[k].used, total: items.length, share: 40, skipped: false } : state.started[k] ? { state: 'review', job, items, ...more } : { state: 'new' };
-  const cite = state.details ? { needs: null, to: '“Students copied these words from a source <b>here</b>” (Hart, 2021, p. 4).', reference: true } : { needs: 'source', to: null, reference: null };
+  const found = { author: 'Hart, J.', year: 'n.d.', title: 'Getting <b>there</b>', page: '', found: true, missing: ['year'] }, d = state.details;
+  const cite = { place: 7, needs: null, to: `“Students copied these words from a source <b>here</b>” (Hart, ${d ? '2021, p. 4' : 'n.d.'}).`, reference: `Hart, J. (${d ? 2021 : 'n.d.'}). Getting <b>there</b>.`, details: d || found };
   return { id: ID, title: 'essay <i>.docx', delete_on: 1700600000, version: 'v' + state.version, versions: state.version, reviewed: state.reviewed, word_file: true, reading: { state: 'succeeded' },
     text, blocks, words: 30, warnings: ['Pictures and drawings are not read.'], sources: state.sources.map(name => ({ id: 's1', name, state: 'ready', details: state.details })),
     steps: { sim: step('sim', 'j1', [{ id: 's1', ...where('Students copied these words from a source <b>here</b>.'), kind: 'quote', source: 's1', source_name: state.sources[0], source_excerpt: 'copied <script>alert(1)</script> words', also: [], words: 12, long: false, ...cite }], { share: 40, checked_sources: 1, unread: 0 }),
@@ -116,13 +117,20 @@ async function run(browser) {
   await page.getByText('hart <2021>.pdf').waitFor();
   await page.check('#ok');
   await page.getByRole('button',{name:'Start the check'}).click();
-  // Similarity: the citation is built only from typed details, and nothing is saved before the tick.
+  // Similarity: the citation is ready at once, says what was not found and can be corrected; nothing is saved before the tick.
   await page.locator('.score').waitFor();
   assert.match(await page.locator('.score').textContent(),/^40%/);
   await everyWidth('sim');
+  await page.locator('.slip blockquote').getByText('(Hart, n.d.)').waitFor();
+  await page.getByText('Hart, J. (n.d.). Getting <b>there</b>.').waitFor();
+  await page.getByText('No clear year found, so we write “n.d.” (no date). No page number found.').waitFor();
+  await act('ask');
   const fields=page.locator('[data-in=det]');
+  assert.deepEqual(await fields.evaluateAll(n=>n.map(x=>x.value)),['Hart, J.','','Getting <b>there</b>','']);
+  await everyWidth('details');
   for (const [i,v] of Object.values(details).entries()) await fields.nth(i).fill(v);
   await act('details');
+  assert.equal(sent.find(x=>x.key.endsWith('/details')).place,7);
   await page.locator('.slip blockquote').getByText('(Hart, 2021, p. 4)').waitFor();
   await everyWidth('cite');
   await act('use');

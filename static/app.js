@@ -203,7 +203,7 @@ async function workAct(k, v) {
   if (k === 'ask') view.edit = 'src';
   if (k === 'details') {
     const f = [...app.querySelectorAll('[data-in=det]')].map(x => x.value.trim());
-    await api(`/api/flow/${doc.id}/details`, { source: item.source, author: f[0], year: f[1], title: f[2], page: f[3] });
+    await api(`/api/flow/${doc.id}/details`, { source: item.source, place: item.place, author: f[0], year: f[1], title: f[2], page: f[3] });
     const places = { ...view.at }; await fetchDoc(doc.id); view.at = places; view.edit = '';
   }
   if (k === 'again') return begin(t);
@@ -228,6 +228,15 @@ async function save(t) {
 /* The share of words still without a proper citation, with the choices made so far. Measured again on the final text. */
 const share = () => { const s = step('sim'), used = s.items.filter(i => chosen('sim')[i.id]?.c === 'use').reduce((n, i) => n + i.words, 0); return Math.max(0, s.share - 100 * used / doc.words); };
 const pct = n => n > 0 && n < .5 ? 'under 1%' : Math.round(n) + '%';
+/* What we could not read in the source is said, never guessed. */
+function gaps(c) {
+  const d = c.details || {}, no = [], m = d.missing || [];
+  if (!d.found) return '';
+  if (m.includes('author')) no.push('No author found, so we use the title.');
+  if (m.includes('year')) no.push('No clear year found, so we write “n.d.” (no date).');
+  if (c.kind === 'quote' && !d.page) no.push('No page number found.');
+  return `<div class="warn"><b>Check it with your source.</b> We read these details from it.${d.by_site ? ' The page names no person, so the website stands as the author.' : ''}${no.map(x => ' ' + x).join('')}</div>`;
+}
 function warning(changes) {
   const lines = changes.slice(0, 4).map(c => c.action === 'removed' ? `“${esc(c.value)}” is gone.` : c.action === 'added' ? `“${esc(c.value)}” is new.` : esc(c.value));
   return lines.length ? `<div class="warn"><b>Check the meaning.</b> ${[...new Set(lines)].join(' ')}</div>` : '';
@@ -271,11 +280,11 @@ function panel() {
   if (t === 'sim') {
     const src = `<div class="pair"><div><b>${esc(c.source_name)}</b><p>“${esc(c.source_excerpt)}”</p></div></div>` + (c.also.length ? `<p class="soft">Also similar to ${esc(c.also.join(', '))}.</p>` : '');
     if (c.needs === 'source' || view.edit === 'src') {
-      const d = doc.sources.find(x => x.id === c.source)?.details || {}, F = (l, k, h, m) => `<label class="f">${l}<input data-in="det" maxlength="${m}" value="${esc(d[k] || '')}" placeholder="${h}"></label>`;
-      return top + `<h3>${c.kind === 'quote' ? 'Same words, no quotation marks' : 'Close to your source, no citation'}</h3><p>Tell us about <b>${esc(c.source_name)}</b>, so we can write the citation and the reference.</p><div class="dg">${F('Author', 'author', 'Surname, initials', 160)}${F('Year', 'year', '', 5)}${F('Title', 'title', '', 300)}${F('Page', 'page', 'If known', 20)}</div>` + row(B('Show the citation', 'details', 'go need', d.author ? '' : ' disabled'), B('Leave it', 'keep', 'no')) + B('Write it in your own words instead', 'edit:1', 'lk') + src;
+      const d = { ...c.details, year: c.details?.year === 'n.d.' ? '' : c.details?.year }, F = (l, k, h, m) => `<label class="f">${l}<input data-in="det" maxlength="${m}" value="${esc(d[k] || '')}" placeholder="${h}"></label>`;
+      return top + `<h3>${c.needs === 'source' ? 'We need the title of this source' : 'Source details'}</h3><p>${c.needs === 'source' ? `We could not read it in <b>${esc(c.source_name)}</b>. Add what you know, and we write the citation and the reference.` : `Correct what is wrong for <b>${esc(c.source_name)}</b>. We write the citation again.`}</p><div class="dg">${F('Author', 'author', 'Surname, initials', 2000)}${F('Year', 'year', '', 5)}${F('Title', 'title', '', 300)}${F('Page', 'page', 'If known', 20)}</div>` + row(B('Show the citation', 'details', 'go need', d.title ? '' : ' disabled'), c.needs === 'source' ? B('Leave it', 'keep', 'no') : B('Back', 'edit:', 'no')) + B('Write it in your own words instead', 'edit:1', 'lk') + src;
     }
     if (c.kind === 'check') return top + '<h3>Only part of this is in quotation marks</h3><p>The words below match your source. Check where your quotation starts and ends.</p>' + src + row(B('Edit it', 'edit:1'), B('Leave it', 'keep', 'no'));
-    return top + `<h3>${c.kind === 'quote' ? 'Same words, no quotation marks' : 'Close to your source, no citation'}</h3><blockquote class="dot">${esc(c.to)}</blockquote>${c.long ? '<div class="warn">This is a long quotation. Most styles want it as an indented block, and your own words are usually better.</div>' : ''}<p class="soft">${c.reference ? 'We also add it to your reference list, with only the details you typed.' : 'The citation is already there.'}</p>${c.reference ? '<button type="button" class="lk" data-do="ask">Change the source details</button>' : ''}` + src + row(B(c.kind === 'quote' ? (c.reference ? 'Quote and cite' : 'Add quotation marks') : 'Add the citation', 'use'), B('Reword', 'edit:1', 'no'), B('Leave it', 'keep', 'no'));
+    return top + `<h3>${c.reference ? 'We wrote the citation for you' : 'We added the quotation marks for you'}</h3><blockquote class="dot">${esc(c.to)}</blockquote>${c.long ? '<div class="warn">This is a long quotation. Most styles want it as an indented block, and your own words are usually better.</div>' : ''}${c.reference ? `<p class="soft"><b>For your reference list</b><br>${esc(c.reference)}</p>${gaps(c)}<button type="button" class="lk" data-do="ask">Change the source details</button>` : '<p class="soft">The citation is already there.</p>'}` + src + row(B('Use this', 'use'), B('Reword', 'edit:1', 'no'), B('Leave it', 'keep', 'no'));
   }
   return top + (c.to === null ? '<h3>No safe suggestion</h3><p>We could not write a version that surely keeps your meaning. You can change it yourself.</p>' + `<p class="soft">${esc(c.reason)} People write like this too.</p>` + row(B('Edit it', 'edit:1'), B('Keep mine', 'keep', 'no'))
     : `<h3>A more natural way</h3><blockquote class="dot">${esc(c.to)}</blockquote>${warning(c.changes)}<p class="soft">${esc(c.reason)} People write like this too. Check that it still says what you mean.</p>` + row(B('Use this', 'use'), B('Edit it', 'edit:1', 'no'), B('Keep mine', 'keep', 'no')));
@@ -369,7 +378,7 @@ app.addEventListener('input', e => {
   const k = e.target.dataset.in, need = q('.slip .need'); if (!k || !view) return;
   if (k === 'tick') { view.tick = e.target.checked; need.disabled = !view.tick; }
   if (k === 'own') { view.typed = e.target.value; need.disabled = !view.typed.trim(); }
-  if (k === 'det') { const f = [...app.querySelectorAll('[data-in=det]')].map(x => x.value.trim()); need.disabled = !(f[0] && /^((1[5-9]|20)\d\d[a-z]?|n\.d\.)$/.test(f[1]) && f[2]); }
+  if (k === 'det') { const f = [...app.querySelectorAll('[data-in=det]')].map(x => x.value.trim()); need.disabled = !(/^((1[5-9]|20)\d\d[a-z]?|n\.d\.)?$/.test(f[1]) && f[2]); }
 });
 addEventListener('hashchange', go);
 addEventListener('pageshow', e => { if (e.persisted) location.reload(); });

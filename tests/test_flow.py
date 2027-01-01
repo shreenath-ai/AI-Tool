@@ -3,7 +3,7 @@ import io
 import re
 import zipfile
 import pytest
-from writinglab import citing, config, db, flow, phrases, task, word
+from writinglab import about, citing, config, db, flow, phrases, task, word
 from writinglab.extract import extract
 
 W = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"'
@@ -190,12 +190,73 @@ def test_plain_words(old, new):
     assert phrases.plain_words(old) == new
 
 
-def test_citations_use_only_what_was_typed():
+def test_citations_use_only_the_given_details():
     details = {"author": "Hart, J. & Smith, B.", "year": "2021", "title": "Getting to campus", "page": "4-5"}
     assert [citing.citation(s, details) for s in citing.STYLES] == ["(Hart & Smith, 2021, pp. 4-5)", "(Hart and Smith, 2021, pp. 4-5)", "(Hart and Smith 4-5)", "(Hart and Smith 2021, 4-5)"]
     assert citing.reference("APA", details)["text"] == "Hart, J., & Smith, B. (2021). Getting to campus."
     assert citing.citation("APA", details | {"page": ""}) == "(Hart & Smith, 2021)"
     assert citing.reference("APA", details | {"author": "World Health Organization"})["text"] == "World Health Organization. (2021). Getting to campus."
+
+
+def test_a_source_without_an_author_is_cited_by_its_title():
+    details = {"author": "", "year": "n.d.", "title": "Getting to campus", "page": "4"}
+    assert citing.citation("APA", details) == "(“Getting to campus”, n.d., p. 4)" and citing.citation("MLA", details) == "(“Getting to campus” 4)"
+    assert citing.reference("APA", details)["text"] == "Getting to campus. (n.d.)."
+    assert citing.reference("APA", details, "https://example.org/a")["text"] == "Getting to campus. (n.d.). https://example.org/a"
+    assert citing.reference("MLA", details, "https://example.org/a")["text"] == "Getting to campus. n.d. example.org/a."
+    assert flow.is_cited("As shown (“Getting to campus” 4).", citing.surnames(details))
+
+
+# --- what a source says about itself ------------------------------------------------------------
+
+@pytest.mark.parametrize("name,expected", [("Jane van Hart", "van Hart, J."), ("Hart, Jane B.", "Hart, J. B."), ("J.-P. O’Neill", "O’Neill, J. P."), ("LINDQVIST, MARIA", "Lindqvist, M."),
+                                           ("United Nations", None), ("Student Engagement", None), ("admin", None), ("University of Leeds", None)])
+def test_names(name, expected):
+    assert about.person(name) == expected
+
+
+@pytest.mark.parametrize("lines,meta,expected", [
+    (["Journal of Campus Studies, Vol. 12, No. 3, 2021", "Getting to campus: transport and the", "evening student", "Jane Hart1, Bob K. Smith2*", "1 University of Leeds"], {}, ("Hart, J.; Smith, B. K.", "2021", "Getting to campus: transport and the evening student")),
+    (["Time to travel", "To cite this article: Osei, K. and Mensah, A. (2019) Time to travel: a review, Transport Quarterly, 4(2), 11-20"], {}, ("Osei, K.; Mensah, A.", "2019", "Time to travel: a review")),
+    (["World Health Organization", "Mental health of students in Europe", "© World Health Organization 2022"], {}, ("World Health Organization", "2022", "Mental health of students in Europe")),
+    # The person who exported the file is not the author, and a capitalised line is not a name.
+    (["Getting To Campus", "Student Engagement Report"], {"title": "Microsoft Word - final2.docx", "author": "Tom Typist"}, ("", "", "Getting To Campus")),
+    # Running text has no title: nothing is made up.
+    ([SOURCE], {}, ("", "", "")),
+])
+def test_details_from_a_first_page(lines, meta, expected):
+    got = about.from_lines(lines, meta)
+    assert (got["author"], got["year"], got["title"]) == expected
+
+
+def test_details_from_a_web_page():
+    got = about.from_page('<title>x</title><meta name="citation_author" content="Jane Hart"><meta name="citation_author" content="Smith, Bob"><meta name="citation_title" content="Getting to campus"><meta name="citation_publication_date" content="2021/05/03">')
+    assert (got["author"], got["year"], got["title"], got["by_site"]) == ("Hart, J.; Smith, B.", "2021", "Getting to campus", False)
+    got = about.from_page('<title>Buses - Campus News</title><meta property="og:site_name" content="Campus News"><script type="application/ld+json">{"@type":"Article","datePublished":"2007-01-01","dateModified":"2026-01-01","author":{"name":"Campus News"}}</script><h1>Buses</h1>')
+    assert (got["author"], got["year"], got["title"], got["by_site"]) == ("Campus News", "", "Buses", True)
+    for broken in ('<script type="application/ld+json">{{{</script>', '<script type="application/ld+json">[1,{"@graph":5,"author":[3]}]</script>', ""):
+        assert about.from_page(broken)["author"] == ""
+
+
+def test_page_numbers_need_to_count_up():
+    assert about.printed_pages([["text", str(n)] for n in (145, 146, 147)]) == 145
+    assert about.printed_pages([["Hart et al. 2021", "text here"]] * 3) is None and about.printed_pages([["7", "text"]]) is None
+
+
+def source_pdf(pages):
+    from pypdf import PdfWriter
+    from pypdf.generic import DecodedStreamObject, DictionaryObject, NameObject
+    writer = PdfWriter()
+    for lines in pages:
+        page = writer.add_blank_page(width=612, height=792)
+        font = DictionaryObject({NameObject("/Type"): NameObject("/Font"), NameObject("/Subtype"): NameObject("/Type1"), NameObject("/BaseFont"): NameObject("/Helvetica")})
+        page[NameObject("/Resources")] = DictionaryObject({NameObject("/Font"): DictionaryObject({NameObject("/F1"): writer._add_object(font)})})
+        stream = DecodedStreamObject()
+        stream.set_data(b"BT /F1 9 Tf 14 TL 40 750 Td " + b" ".join(b"(" + line.encode() + b") Tj T*" for line in lines) + b" ET")
+        page[NameObject("/Contents")] = writer._add_object(stream)
+    out = io.BytesIO()
+    writer.write(out)
+    return out.getvalue()
 
 
 # --- the whole flow -----------------------------------------------------------------------------
@@ -258,6 +319,55 @@ def test_reworded_text_gets_a_citation_and_a_new_reference_list(owner):
     assert get(owner, doc)["text"].endswith("I agree with this view.\n\nReferences\n\nLindqvist, A. (2020) The commuting student.")
     data = owner.get(f"/api/documents/{doc}/word").content
     assert extract(data, "a.docx")["text"] == get(owner, doc)["text"] and "<w:i/></w:rPr><w:t xml:space=\"preserve\">The commuting student" in document_xml(data)
+
+
+def test_the_citation_is_ready_without_typing(owner):
+    """The title page, the printed page number and the matching words all come from the PDF."""
+    filler = "Nobody had counted the buses in this town before the winter term began."
+    pdf = source_pdf([["Getting to campus", "Jane Hart1 and Bob Smith2", "1 University of Leeds", "Published 2021", "Abstract", filler, "145"],
+                      [filler, "Access to reliable transport is closely linked to how much time", "students spend on campus, above all in the evening.", "146"], [filler, "147"]])
+    doc = ready(owner)
+    source = add(owner, "scan0017.pdf", pdf, source_for=doc)["version_id"]
+    (item,) = run_step(owner, doc, "sim")["steps"]["sim"]["items"]
+    assert item["needs"] is None and item["details"]["found"] and item["details"]["missing"] == []
+    assert item["to"] == "“Access to reliable transport is closely linked to how much time students spend on campus” (Hart & Smith, 2021, p. 146)."
+    assert item["reference"] == "Hart, J., & Smith, B. (2021). Getting to campus."
+    # A correction by the student wins; its page belongs to this passage only.
+    owner.post(f"/api/flow/{doc}/details", json={"source": source, "place": item["place"], "author": "Hart, J.", "year": "", "title": "Getting to campus", "page": "9"})
+    (item,) = get(owner, doc)["steps"]["sim"]["items"]
+    assert item["to"].endswith("(Hart, n.d., p. 9).")
+    assert save(owner, doc, "sim", {"s1": {}}).status_code == 200
+    assert "Hart, J. (n.d.). Getting to campus." in get(owner, doc)["text"]
+    assert run_step(owner, doc, "final")["final"] == {"state": "succeeded", "share": 0}
+
+
+def test_found_details_are_saved_and_recognised_later(owner):
+    doc = ready(owner)
+    add(owner, "a.txt", b"Getting to campus\nPublished 2021\n" + SOURCE.encode(), source_for=doc)
+    (item,) = run_step(owner, doc, "sim")["steps"]["sim"]["items"]
+    assert item["to"].endswith("campus” (“Getting to campus”, 2021).") and item["details"]["missing"] == ["author"]
+    owner.put("/api/profile", json={"name": "Mira", "style": "MLA"})
+    assert save(owner, doc, "sim", {"s1": {}}).status_code == 200
+    assert "Getting to campus. 2021." in get(owner, doc)["text"]
+    assert run_step(owner, doc, "final")["final"] == {"state": "succeeded", "share": 0}
+
+
+def test_the_students_own_reference_list_gives_the_details(owner):
+    essay = "My essay\nAccess to reliable transport is closely linked to how much time students spend on campus. I agree.\nReferences\nHart, J. and Smith, B. (2020) Getting to campus. Leeds Press."
+    doc = ready(owner, "e.txt", essay.encode())
+    add(owner, "a.txt", b"Getting to campus\nPublished 2021\n" + SOURCE.encode(), source_for=doc)
+    (item,) = run_step(owner, doc, "sim")["steps"]["sim"]["items"]
+    assert item["to"].endswith("(Hart & Smith, 2020).")
+    save(owner, doc, "sim", {"s1": {}})
+    assert get(owner, doc)["text"].count("Getting to campus") == 1  # not listed twice
+
+
+def test_short_quotation_marks_are_moved(owner):
+    essay = "My essay\nAccess to “reliable transport is closely linked” to how much time students spend on campus. I agree."
+    doc = ready(owner, "e.txt", essay.encode())
+    add(owner, "a.txt", b"Getting to campus\nPublished 2021\n" + SOURCE.encode(), source_for=doc)
+    (item,) = run_step(owner, doc, "sim")["steps"]["sim"]["items"]
+    assert item["to"] == "“Access to reliable transport is closely linked to how much time students spend on campus” (“Getting to campus”, 2021)."
 
 
 def test_keeping_everything_saves_no_version(owner, monkeypatch):

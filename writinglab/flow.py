@@ -9,7 +9,7 @@ import time
 from collections import Counter
 from pathlib import Path
 from fastapi import HTTPException
-from . import citing, config, db, grammar
+from . import about, citing, config, db, grammar
 from .extract import build
 from .phrases import plain_words, reason, sentences, stock_phrases
 from .similarity import NARRATIVE_CITATION, NUMERIC_CITATION, PAREN_CITATION, find_quotations, find_reference_list
@@ -91,13 +91,17 @@ def unfinished(data, step):
     data["steps"].pop(step, None)
 
 
-def set_details(con, doc, source, details):
+def set_details(con, doc, source, details, place=None):
+    """Details typed or corrected by the student. With a place, the page number belongs to that passage only."""
     data = load(con, doc)
     if source not in [s["id"] for s in data["sources"]]:
         raise HTTPException(404, "Source not found.")
-    if not citing.authors(details["author"]):
-        raise HTTPException(422, "Type the author as surname, initials.")
-    data["details"][source] = {k: " ".join(v.split()) for k, v in details.items()}
+    details = {k: " ".join(v.split()) for k, v in details.items()}
+    details["year"] = details["year"] or "n.d."
+    if place is not None:
+        pages = data["details"].get(source, {}).get("pages", {})
+        details |= {"pages": pages | {str(place): details["page"]}, "page": ""}
+    data["details"][source] = details
     store(con, doc, data)
 
 
@@ -107,6 +111,38 @@ def next_step(con, doc):
         return "read"
     steps = load(con, doc)["steps"]
     return next((step for step in STEPS if not steps.get(step, {}).get("done")), "fin")
+
+
+def source_details(ex, data, references):
+    """{source: details} for the citations: what the student typed, else what the source itself or the student's own
+    reference list says. "missing" names what we could not find; a source without even a title is left to the student."""
+    listed, out = find_reference_list(ex["text"]), {}
+    known = [e for e in map(about.entry, ex["text"][listed["start"]:].split("\n\n")[1:]) if e] if listed else []
+    for source in data["sources"]:
+        typed, ref = data["details"].get(source["id"]), references.get(source["id"], {})
+        if typed:
+            out[source["id"]] = typed | {"missing": []}
+            continue
+        if not ref:
+            continue
+        found = ref.get("about") or about.safely(about.from_lines, ref["text"][:6000].split("\n\n")[:12], {}, source["name"]) or {"author": "", "year": "", "title": ""}
+        names = citing.surnames(found) if found["author"] else []
+        mine = next((e for e in known if about.same_title(e["title"], found["title"])
+                     or names and e["year"][:4] == found["year"] and citing.surnames(e)[0].casefold() == names[0].casefold()), None)
+        found = {k: (mine or found)[k] for k in ("author", "year", "title")}
+        out[source["id"]] = found | {"year": found["year"] or "n.d.", "page": "", "found": True, "by_site": bool(not mine and (ref.get("about") or {}).get("by_site")),
+                                     "missing": [k for k in ("author", "year", "title") if not found[k]]}
+    return out
+
+
+def page_of(details, reference, match):
+    """The page for one passage: typed for it, typed for the source, or the number printed on that page of the file."""
+    typed = details.get("pages", {}).get(str(match["source_start"]))
+    if typed is not None or details.get("page"):
+        return typed if typed is not None else details["page"]
+    starts = reference.get("pages") or []
+    first, last = ([p for at, p in starts if at <= place][-1:] for place in (match["source_start"], match["source_end"] - 1))
+    return "" if not first or not last else str(first[0]) if first == last else f"{first[0]}-{last[0]}"
 
 
 # --- finding things to look at -------------------------------------------------------------------
@@ -126,9 +162,11 @@ def is_cited(text, names=()):
                 or any(re.search(r"\([^()]*\b" + re.escape(name) + r"\b[^()]*\)", text) for name in names))
 
 
-def similarity_items(ex, found, data, style):
+def similarity_items(ex, found, data, style, references=None):
     """Passages that match a source without proper quotation marks or citation, whole sentences each, and their share of the words."""
-    text, names = ex["text"], [n for d in data["details"].values() for n in citing.surnames(d)]
+    references = references or {}
+    known = source_details(ex, data, references)
+    text, names = ex["text"], [n for d in known.values() if d["title"] for n in citing.surnames(d)]
     sources = {s["id"]: s for s in data["sources"]}
     spans, quotations = [], find_quotations(text)
     for match in found["matches"]:
@@ -164,7 +202,15 @@ def similarity_items(ex, found, data, style):
                 "source_excerpt": " ".join(best["source_excerpt"].split())[:600],
                 "also": sorted({sources.get(s, {}).get("name", "another source") for s in weight if s != source}),
                 "words": sum(any(s["start"] <= w["start"] < s["end"] for s in group["spans"]) for w in words if group["start"] <= w["start"] < group["end"])}
-        items.append(item | improve(text, group, mine, data["details"].get(source), style))
+        details = known.get(source)
+        if details:
+            exact = max((s["match"] for s in mine), key=lambda m: (m["kind"] == "exact", m["identical_words"]))
+            details = {k: v for k, v in details.items() if k != "pages"} | {"page": page_of(details, references.get(source, {}), exact)}
+        item |= {"place": best["source_start"] if not details else exact["source_start"], "details": details}
+        item |= improve(text, group, mine, details if details and details["title"] else None, style)
+        if item["reference"]:
+            item["reference"] = citing.reference(style, details, sources.get(source, {}).get("url"), sources.get(source, {}).get("added"))["text"]
+        items.append(item)
     share = 100 * sum(i["words"] for i in items) / len(words) if words else 0
     return items, share
 
@@ -181,31 +227,42 @@ def improve(text, group, spans, details, style):
     quotes = [(q["start"], q["end"]) for q in find_quotations(text[group["start"]:group["end"]])]
     quotes = [(a + group["start"], b + group["start"]) for a, b in quotes]
     inside = [(a, b) for a, b in merged if any(x <= a and b <= y for x, y in quotes)]
+    marks = []
+    for a, b in merged:
+        over = [(x, y) for x, y in quotes if x < b and a < y]
+        if (a, b) in inside or len(over) != 1 or len(re.findall(r"[\"“”]", text[min(a, over[0][0]):max(b, over[0][1])])) != 2 or any(x < over[0][1] and over[0][0] < y for x, y, *_ in marks):
+            continue
+        x, y = over[0]
+        if b > y and "(" in text[y:b]:
+            continue  # the citation stands inside the copied words
+        # The quotation starts or ends too early: its marks move so that all copied words are inside.
+        marks.append((min(a, x), max(b, y), x, y))
     copy = [(a, b) for a, b in merged if (a, b) not in inside and not any(x < b and a < y for x, y in quotes) and not re.search(r"[\"“”]", text[a:b])]
     cited = all(s["cited"] for s in spans)
-    kind = "quote" if copy else "cite"
+    kind = "quote" if copy or marks else "cite"
     if kind == "cite" and cited:
         return {"kind": "check", "to": None, "needs": None, "long": False, "reference": None}
-    edits = [(b, "”") for _, b in copy] + [(a, "“") for a, _ in copy]
+    edits = [(b, b, "”") for _, b in copy] + [(a, a, "“") for a, _ in copy]
+    for a, b, x, y in marks:
+        edits += [(x, x + 1, "" if a < x else "“"), (y - 1, y, "" if b > y else "”")] + ([(a, a, "“")] if a < x else []) + ([(b, b, "”")] if b > y else [])
     entry = None
     if not cited:
         if not details:
             return {"kind": kind, "to": None, "needs": "source", "long": any(len(text[a:b].split()) >= 40 for a, b in copy), "reference": None}
-        note = " " + citing.citation(style, details, page=bool(copy or inside))
-        if copy:
-            edits.append((copy[-1][1], note))
+        note = " " + citing.citation(style, details, page=bool(copy or inside or marks))
+        if copy or marks:
+            edits.append((max([b for _, b in copy] + [m[1] for m in marks]),) * 2 + (note,))
         elif inside:
-            edits.append((next(y for x, y in quotes if x <= inside[-1][0] and inside[-1][1] <= y), note))
+            edits.append((next(y for x, y in quotes if x <= inside[-1][0] and inside[-1][1] <= y),) * 2 + (note,))
         else:
             last = max(s["range"][1] for s in spans)
             stop = re.search(r"[.!?]+[\"”’')\]]*$", text[group["start"]:last])
-            edits.append((group["start"] + stop.start() if stop else last, note))
+            edits.append((group["start"] + stop.start() if stop else last,) * 2 + (note,))
         entry = True
     # At one place the closing mark comes before the citation.
     result = text[group["start"]:group["end"]]
-    for position, value in sorted(edits, key=lambda e: (e[0], e[1] != "”"), reverse=True):
-        at = position - group["start"]
-        result = result[:at] + value + result[at:]
+    for start, end, value in sorted(edits, key=lambda e: (e[1], e[2] not in ("”", "“", "")), reverse=True):
+        result = result[:start - group["start"]] + value + result[end - group["start"]:]
     return {"kind": kind, "to": result, "needs": None, "long": any(len(text[a:b].split()) >= 40 for a, b in copy), "reference": entry}
 
 
@@ -267,10 +324,15 @@ def grammar_items(ex, result, protected):
 
 # --- the steps -----------------------------------------------------------------------------------
 
+def read_references(version):
+    path = db.version_path(version) / "sources.json"
+    return {r["id"]: r for r in db.read_json(path)} if path.exists() else {}
+
+
 def items_for(con, owner, step, ex, job, data):
     result, mine = json.loads(job["result"]), settings(con, owner)
     if step == "sim":
-        items, share = similarity_items(ex, result["similarity"], data, mine["style"])
+        items, share = similarity_items(ex, result["similarity"], data, mine["style"], read_references(job["version"]))
         names = {e.split(":")[0] for e in result["errors"]}
         return {"items": items, "share": share, "checked_sources": len(result["similarity"]["sources"]),
                 "unread": len(data["sources"]) - len(result["similarity"]["sources"]), "errors": sorted(names)}
@@ -405,7 +467,7 @@ def save(owner, doc, step, version_id, choices, reviewed):
             raise HTTPException(409, "STEP_NOT_READY: Run this step first.")
         found = items_for(con, owner, step, ex, dict(row), data) if row else {"items": []}
     items = {i["id"]: i for i in found["items"]}
-    edits, entries = [], []
+    edits, entries, cited = [], [], {}
     for identifier, choice in choices.items():
         item = items.get(identifier)
         if not item:
@@ -420,12 +482,13 @@ def save(owner, doc, step, version_id, choices, reviewed):
             if value is None:
                 raise HTTPException(422, "NO_SUGGESTION: There is no suggestion to use here.")
         edits.append((item["start"], item["end"], value))
-        details = data["details"].get(item.get("source"))
-        if step == "sim" and details and is_cited(value, citing.surnames(details)) and (own is not None or item["reference"]):
+        details = item.get("details")
+        if step == "sim" and details and details["title"] and is_cited(value, citing.surnames(details)) and (own is not None or item["reference"]):
             source = next(s for s in data["sources"] if s["id"] == item["source"])
             entry = citing.reference(mine["style"], details, source.get("url"), source.get("added"))
             if any(name in value for name in citing.surnames(details)) and entry not in entries:
                 entries.append(entry)
+                cited[item["source"]] = {k: details[k] for k in ("author", "year", "title", "page")}
     record = {"done": True, "used": len(edits), "total": len(items), "job": saved.get("job")}
     if step == "sim":
         record |= {"share": found.get("share"), "skipped": not row, "compared": version["id"] if row else None}
@@ -450,6 +513,7 @@ def save(owner, doc, step, version_id, choices, reviewed):
             con.execute("INSERT INTO versions VALUES(?,?,?,?,?,?,1)", (current, doc, version["id"], filename, sha(source), time.time()))
             db.audit(con, owner, "save_" + step, current)
         data["steps"][step] = record
+        data["details"] = cited | data["details"]  # the last comparison recognises these citations
         store(con, doc, data)
     return {"version": current, "used": len(edits)}
 

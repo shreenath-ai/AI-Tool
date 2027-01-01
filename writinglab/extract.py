@@ -1,6 +1,7 @@
 import io
 import re
 from pathlib import Path
+from . import about
 from .config import MAX_BYTES, MAX_WORDS
 from .text import tokens, sha
 
@@ -70,22 +71,26 @@ def without_page_marks(pages):
     return filled, dropped
 
 def pdf_paragraphs(pages):
-    parts = []
+    """(parts, breaks): breaks are (part, character in it, page) for every place where a page starts."""
+    parts, breaks = [], []
     for number, lines in enumerate(pages, 1):
         for index, value in enumerate(join_lines(lines)):
             # A sentence that runs over the page break belongs to one paragraph.
             if not index and parts and not SENTENCE_END.search(parts[-1][1]) and value[:1].islower():
                 location, before, kind = parts[-1]
+                breaks.append((len(parts) - 1, len(before) + 1, number))
                 parts[-1] = (location, before + " " + value, kind)
             else:
+                if not index or breaks[-1][2] != number:
+                    breaks.append((len(parts), 0, number))
                 parts.append((f"page {number}", value, "prose"))
-    return parts
+    return parts, breaks
 
 def extract(data: bytes, filename: str):
     if len(data) > MAX_BYTES:
         raise ContentError("FILE_TOO_LARGE: Maximum upload is 10 MB.")
     suffix = Path(filename).suffix.lower()
-    parts, warnings = [], []
+    parts, warnings, breaks, meta, top, first_page = [], [], [], {}, [], None
     if suffix == ".txt":
         try:
             text = data.decode("utf-8-sig")
@@ -129,10 +134,13 @@ def extract(data: bytes, filename: str):
                 if total > MAX_WORDS:
                     raise ContentError(f"WORD_LIMIT: More than {MAX_WORDS} words extracted; maximum is {MAX_WORDS}.")
                 pages.append(text.splitlines())
+            top, first_page = about.first_lines(pages[0] if pages else []), about.printed_pages(pages)
+            info = reader.metadata or {}
+            meta = {"title": str(info.get("/Title") or "")[:300], "author": str(info.get("/Author") or "")[:300]}
             pages, repeated = without_page_marks(pages)
             if repeated:
                 warnings.append("Page numbers and lines repeated on every page are left out.")
-            parts = pdf_paragraphs(pages)
+            parts, breaks = pdf_paragraphs(pages)
             warnings.append("A PDF does not say where paragraphs or tables start. Check the order of the text.")
         except ContentError:
             raise
@@ -140,7 +148,12 @@ def extract(data: bytes, filename: str):
             raise ContentError("INVALID_PDF: Cannot safely extract this PDF.") from exc
     else:
         raise ContentError("UNSUPPORTED_FORMAT: Use TXT, DOCX or a text-based PDF.")
-    return build(parts, warnings, sha(data))
+    out = build(parts, warnings, sha(data))
+    # What the file says about itself, for a citation when it is used as a source.
+    out["about"] = about.safely(about.from_lines, top or [p[1] for p in parts[:12]], meta, filename)
+    if first_page:
+        out["pages"] = [[out["blocks"][part]["start"] + at, first_page + number - 1] for part, at, number in breaks]
+    return out
 
 def build(parts, warnings, file_sha):
     """Parts are (location, text, kind), optionally followed by a heading level and an italic phrase."""

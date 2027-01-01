@@ -10,6 +10,7 @@ import ssl
 from urllib.parse import urlsplit, urljoin
 import httpx
 from .text import sha, tokens
+from .about import ROBOT_CHECK, from_page, safely
 from .db import connection
 
 class SourceError(ValueError):
@@ -82,13 +83,17 @@ def fetch(url):
             if len(raw) > 2 * 1024 * 1024:
                 raise SourceError("SOURCE_SIZE: Source exceeds 2 MB.")
             text = raw.decode("utf-8", errors="replace")
+            details = None
             if "html" in content_type:
+                details = safely(from_page, text, parsed.hostname)
+                if details and ROBOT_CHECK.search(details["title"]):
+                    raise SourceError("SOURCE_ROBOT_CHECK: This website does not let us read the page.")
                 parser = HTMLText()
                 parser.feed(text)
                 text = " ".join(parser.pieces)
             if len(tokens(text)) > 30000:
                 raise SourceError("SOURCE_WORD_LIMIT: Source exceeds 30,000 words.")
-            return {"id": sha(url)[:16], "url": url, "title": parsed.hostname, "text": text,
+            return {"id": sha(url)[:16], "url": url, "title": parsed.hostname, "text": text, "about": details,
                     "retrieved_at": datetime.datetime.now(datetime.timezone.utc).isoformat(), "verified_fetch": True}
         except SourceError:
             raise

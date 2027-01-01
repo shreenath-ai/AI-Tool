@@ -22,6 +22,7 @@ A free public version for international students writing in English, live from *
 - **Grammar checker ships before the beta** (18 December): added after an outside review rated it P1. LanguageTool (open source, LGPL-2.1) runs on our own server only; student text is never sent to the public LanguageTool service or any paid API. Fixes are applied only after the student accepts them and saves. See `docs/GRAMMAR.md`.
 
 - **Step-by-step flow** (founder, 1 January 2027): the approved screens are built, see `docs/FLOW.md`. Paste, Word or PDF; each step reads the newest saved version; Word files come back as the same file. Each essay counts once towards the 5,000 daily words, for all steps and saved versions (founder, 1 January 2027).
+- **Similarity checker writes the citation** (founder, 2 January 2027): it offers the finished quotation, citation and reference entry and puts them into the document when the student accepts, instead of telling the student to do it. Details are read from the source, never invented (`docs/FLOW.md`).
 
 ## Rules
 

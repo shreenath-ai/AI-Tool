@@ -8,6 +8,7 @@ One document moves through: read, similarity checker, humanizer, grammar checker
 | Reading and changing Word files in place | `writinglab/word.py` |
 | Stock phrases and fixed plain replacements | `writinglab/phrases.py` |
 | Citations and reference entries | `writinglab/citing.py` |
+| Author, year, title and page read from a source | `writinglab/about.py` |
 | Screens | `static/index.html`, `static/app.js`, `static/app.css` |
 | Tests | `tests/test_flow.py`, `tests/pilot-ui.cjs` |
 
@@ -15,7 +16,7 @@ One document moves through: read, similarity checker, humanizer, grammar checker
 
 - Nothing is saved until the student has chosen the changes and ticked "I read these changes in the text". Each step saves one new version.
 - The Humanizer points at sentences with a word list, never with the detector. Fixed plain replacements come first, the local model only when they are not enough. A suggestion that changes a number, name, citation, quotation or protected word, or adds a grammar problem, is not shown.
-- Citations use only what the student typed (and the link they added).
+- **The app writes the quotation, citation and reference entry itself** (founder, 2 January 2027: "We should provide a citation"); the student accepts, corrects or rejects it. Details come only from the source itself (first page, file properties, the web page's own tags), from the student's own reference list, or from what the student typed, which always wins. Nothing is looked up elsewhere and nothing is guessed: a missing author means the title is cited, a missing year means "n.d.", a page number is used only when it is printed on the PDF's pages, and the screen names what was not found. Without a title the student is asked for it.
 - A Word upload stays the same file: only the changed words are replaced. If a change cannot be placed exactly, nothing is saved.
 - Similarity compares only with the sources the student adds. It does not search the web, and the page says so.
 - **Daily words** (founder, 1 January 2027: each essay counts once): the first check counts all the document's words; the other steps, repeats and saved versions are free. Two limits added by Claude Code against misuse: a version with more than half new words counts as a new text, and one document can be checked 20 times in 24 hours (not the owner). Failed checks do not count. The older single-tool endpoints, which the screens do not use, still count every check.
@@ -30,6 +31,7 @@ One document moves through: read, similarity checker, humanizer, grammar checker
 
 ## Open
 
+- Details from sources, 2 January 2027: nine made-up PDF title pages in different layouts all right or left empty after fixes made on the same nine, so this is not an independent result; 20 public web addresses, of which 13 could be read: no wrong name after the fixes, some without an author or year. Real journal PDFs are not measured yet. Scanned or unusual title pages will often give only part of the details.
 - Citation styles are simple: author, year, title, page, link. No journal, publisher or DOI fields.
 - Equations, footnotes, text boxes, headers and tables are not checked; the page says so.
 - The detector step has no result screen yet; build it when a model passes its gate.

@@ -547,10 +547,11 @@ def flow_remove_source(doc: str, source: str, request: Request):
 
 class SourceDetails(BaseModel):
     source: str = Field(max_length=40)
-    author: str = Field(min_length=1, max_length=160, pattern=r"\S")
-    year: str = Field(pattern=r"^((1[5-9]|20)\d\d[a-z]?|n\.d\.)$")
+    author: str = Field(default="", max_length=2000)
+    year: str = Field(default="", pattern=r"^((1[5-9]|20)\d\d[a-z]?|n\.d\.)?$")
     title: str = Field(min_length=1, max_length=300, pattern=r"\S")
     page: str = Field(default="", max_length=20)
+    place: int | None = Field(default=None, ge=0)
 
 @app.post("/api/flow/{doc}/details")
 def flow_details(doc: str, body: SourceDetails, request: Request):
@@ -558,7 +559,7 @@ def flow_details(doc: str, body: SourceDetails, request: Request):
     with db.connection() as con:
         con.execute("BEGIN IMMEDIATE")
         flow.owned(con, account["id"], doc)
-        flow.set_details(con, doc, body.source, body.model_dump(exclude={"source"}))
+        flow.set_details(con, doc, body.source, body.model_dump(exclude={"source", "place"}), body.place)
     return {"ok": True}
 
 @app.post("/api/flow/{doc}/{step}/start", status_code=202)

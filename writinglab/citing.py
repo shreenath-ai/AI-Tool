@@ -1,4 +1,4 @@
-"""Citations and reference entries, built only from the details the student typed (and the link they added)."""
+"""Citations and reference entries, built only from details found in the source or typed by the student (and the link they added)."""
 import re
 import time
 
@@ -39,8 +39,14 @@ def joined(names, style):
     return f" {word} ".join(names)
 
 
+def short_title(details):
+    """A source without an author is cited by its title, shortened when it is long."""
+    words = re.sub(r"[()\[\]“”\"]", "", details["title"]).split()
+    return (" ".join(words) if len(words) <= 6 else " ".join(words[:4])).strip(" .,:;?!–-")
+
+
 def citation(style, details, page=True):
-    names = joined([a for a, _ in authors(details["author"])], style)
+    names = joined(surnames(details), style) if authors(details["author"]) else f"“{short_title(details)}”"
     number = str(details.get("page") or "").strip() if page else ""
     number = re.sub(r"^(?:pp?\.?)\s*", "", number)
     if style == "MLA":
@@ -51,13 +57,19 @@ def citation(style, details, page=True):
 
 
 def reference(style, details, url=None, seen=None):
-    """{"text", "italic"} for the reference list. Nothing is filled in that the student did not type."""
+    """{"text", "italic"} for the reference list. Nothing is filled in that is not in the details."""
     people, title = authors(details["author"]), details["title"].strip().rstrip(".")
     full = [f"{a}, {b}" if b else a for a, b in people]
     day = time.localtime(seen or time.time())
     stop = "" if title[-1:] in "?!" else "."
+    if not people:
+        link = f" Available at: {url} (Accessed: {day.tm_mday} {MONTHS[day.tm_mon - 1]} {day.tm_year})." if style == "Harvard" else f" {re.sub('^https?://', '', url or '')}." if style == "MLA" else f" {url}" + ("." if style == "Chicago" else "")
+        when = {"APA": f"({details['year']}).", "Harvard": f"({details['year']})" + ("" if url else ".")}.get(style, details["year"].rstrip(".") + ".")
+        return {"text": title + ("" if style == "Harvard" else stop) + " " + when + (link if url else ""), "italic": title}
     if style == "APA":
         names = full[0] if len(full) == 1 else ", ".join(full[:-1]) + ", & " + full[-1]
+        if len(full) > 20:
+            names = ", ".join(full[:19]) + ", . . . " + full[-1]
         names += "" if names.endswith(".") else "."
         text = f"{names} ({details['year']}). {title}{stop}" + (f" {url}" if url else "")
     elif style == "Harvard":
@@ -67,10 +79,11 @@ def reference(style, details, url=None, seen=None):
         rest = [f"{b} {a}".strip() for a, b in people[1:]]
         names = full[0] if not rest else f"{full[0]}, et al" if style == "MLA" and len(rest) > 1 else ", ".join([full[0]] + rest[:-1]) + ", and " + rest[-1]
         names = names.rstrip(".") + "."
-        text = f"{names} {title}{stop} {details['year']}." if style == "MLA" else f"{names} {details['year']}. {title}{stop}"
+        text = f"{names} {title}{stop} {details['year'].rstrip('.')}." if style == "MLA" else f"{names} {details['year'].rstrip('.')}. {title}{stop}"
         text += f" {re.sub('^https?://', '', url) if style == 'MLA' else url}." if url else ""
     return {"text": text, "italic": title}
 
 
 def surnames(details):
-    return [a for a, _ in authors(details["author"])]
+    """The names a citation of this source can carry: the authors, or the short title when there is none."""
+    return [a for a, _ in authors(details["author"])] or [short_title(details)]
