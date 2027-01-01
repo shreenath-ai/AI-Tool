@@ -54,7 +54,7 @@ async function upload(file, extra = {}) {
 async function home() {
   const mine = ++visit, list = await api('/api/documents');
   me = await api('/api/me'); if (mine !== visit) return;
-  const left = me.words_left === null ? '' : `<p class="left">You can check ${num(me.words_left)} more words today. The limit is ${num(me.daily_words)} words in 24 hours.</p>`;
+  const left = me.words_left === null ? '' : `<p class="left">You can check ${num(me.words_left)} more words today. The limit is ${num(me.daily_words)} words in 24 hours, and each document counts once.</p>`;
   const where = { read: 'Check the text we read', sim: 'Next: Similarity checker', hum: 'Next: Humanizer', gram: 'Next: Grammar checker', fin: 'Ready to download' };
   show(`<main class="ap st"><div class="room"></div>${bar()}<div class="sw"><h1 class="big">Check your document</h1>${left}<p class="say" role="alert"></p><div class="pa two2"><section><h2><label for="pt">Paste your text</label></h2><textarea id="pt" placeholder="Paste your full assignment here"></textarea><div class="row"><button type="button" class="go off" id="paste" aria-disabled="true">Check this text</button><span class="soft" id="wc" role="status">0 of 5,000 words</span></div></section>
 <section><h2>Upload a document</h2><label class="dz"><input type="file" class="sr" id="file" accept=".docx,.pdf"><b>Drop your file here</b><span>Word or PDF, up to 5,000 words</span><small>A Word file comes back with the changes in it. For a PDF, you get a new, simple Word file.</small></label><div class="row"><button type="button" class="go" id="pick">Choose a file</button></div></section></div>

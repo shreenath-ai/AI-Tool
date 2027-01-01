@@ -18,6 +18,7 @@ One document moves through: read, similarity checker, humanizer, grammar checker
 - Citations use only what the student typed (and the link they added).
 - A Word upload stays the same file: only the changed words are replaced. If a change cannot be placed exactly, nothing is saved.
 - Similarity compares only with the sources the student adds. It does not search the web, and the page says so.
+- **Daily words** (founder, 1 January 2027: each essay counts once): the first check counts all the document's words; the other steps, repeats and saved versions are free. Two limits added by Claude Code against misuse: a version with more than half new words counts as a new text, and one document can be checked 20 times in 24 hours (not the owner). Failed checks do not count. The older single-tool endpoints, which the screens do not use, still count every check.
 
 ## Measured
 
@@ -29,7 +30,6 @@ One document moves through: read, similarity checker, humanizer, grammar checker
 
 ## Open
 
-- **Daily limit:** 5,000 words count similarity and grammar separately, so texts over about 2,500 words cannot finish in one day. `WRITINGLAB_COUNT_DOCUMENT_ONCE=1` counts a document once. Off until the founder decides.
 - Citation styles are simple: author, year, title, page, link. No journal, publisher or DOI fields.
 - Equations, footnotes, text boxes, headers and tables are not checked; the page says so.
 - The detector step has no result screen yet; build it when a model passes its gate.

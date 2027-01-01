@@ -323,13 +323,58 @@ def test_protected_words_are_never_changed():
         rewriter.rewrite_sentence = original
 
 
-@pytest.mark.parametrize("once, expected", [(False, 2), (True, 1)])
-def test_daily_words_per_document(owner, monkeypatch, once, expected):
-    monkeypatch.setattr(config, "COUNT_ONCE", once)
+def used_words():
+    with db.connection() as con:
+        return con.execute("SELECT coalesce(sum(words),0) FROM usage").fetchone()[0]
+
+
+def test_a_document_counts_once_for_all_steps_and_saved_versions(owner, monkeypatch):
     doc = ready(owner)
     fake_grammar(monkeypatch, ("were", ["was"]))
     add(owner, "source.txt", SOURCE.encode(), source_for=doc)
+    run_step(owner, doc, "hum")  # the step with the fewest sentences comes first: still the whole document
+    words = len(flow.tokens(get(owner, doc)["text"]))
+    assert used_words() == words
     run_step(owner, doc, "sim")
-    run_step(owner, doc, "gram")
+    items = run_step(owner, doc, "gram")["steps"]["gram"]["items"]
+    assert save(owner, doc, "gram", {items[0]["id"]: {}}).status_code == 200
+    assert get(owner, doc)["versions"] == 2
+    run_step(owner, doc, "sim")  # the saved version, and a repeat
+    with db.connection() as con:  # days later, when the daily record is gone
+        con.execute("DELETE FROM usage")
+    run_step(owner, doc, "hum")
+    assert used_words() == 0
+    ready(owner)  # another document counts for itself
+    other = [d["id"] for d in owner.get("/api/documents").json() if d["id"] != doc][0]
+    run_step(owner, other, "gram")
+    assert used_words() == words
+
+
+def test_a_swapped_text_or_a_failed_check_counts_again(owner, monkeypatch):
+    text = "Buses were late and trains were full. " + "Students walked home again. " * 3
+    doc = ready(owner, "essay.txt", text.encode())
+    fake_grammar(monkeypatch, ("were late", ["was late"]))
+    job = owner.post(f"/api/flow/{doc}/gram/start", json={}).json()["job_id"]
     with db.connection() as con:
-        assert con.execute("SELECT sum(words) FROM usage").fetchone()[0] == expected * get(owner, doc)["words"]
+        con.execute("UPDATE jobs SET state='failed' WHERE id=?", (job,))
+    items = run_step(owner, doc, "gram")["steps"]["gram"]["items"]
+    first = len(flow.tokens(text))
+    assert used_words() == 2 * first  # the failed one is in the table, but not in the limit
+    other = " ".join(f"different{i}" for i in range(40))
+    assert save(owner, doc, "gram", {items[0]["id"]: {"own": other}}).status_code == 200
+    run_step(owner, doc, "hum")
+    now = len(flow.tokens(get(owner, doc)["text"]))
+    assert used_words() == 2 * first + now
+    run_step(owner, doc, "hum")
+    assert used_words() == 2 * first + now
+
+
+def test_free_repeats_have_an_end(owner, monkeypatch):
+    doc = ready(owner)
+    fake_grammar(monkeypatch, ("were", ["was"]))
+    monkeypatch.setattr(config, "CHECKS_PER_DOCUMENT", 2)
+    monkeypatch.setattr(db, "words_left", lambda con, owner: 5000)
+    run_step(owner, doc, "gram")
+    run_step(owner, doc, "hum")
+    response = owner.post(f"/api/flow/{doc}/hum/start", json={})
+    assert response.status_code == 429 and "CHECK_LIMIT" in response.json()["detail"]

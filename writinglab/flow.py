@@ -6,6 +6,7 @@ writes the chosen changes as one new version. A Word upload stays the same Word 
 import json
 import re
 import time
+from collections import Counter
 from pathlib import Path
 from fastapi import HTTPException
 from . import citing, config, db, grammar
@@ -322,13 +323,18 @@ def state(con, owner, doc):
     return out
 
 
-def words_to_count(con, doc, words):
-    """Each check counts its own words, unless COUNT_ONCE is on: then a document counts once in 24 hours."""
-    if not config.COUNT_ONCE:
-        return words
-    counted = con.execute("SELECT coalesce(max(u.words),0) FROM usage u JOIN jobs j ON j.id=u.job JOIN versions v ON v.id=j.version "
-                          "WHERE v.document=? AND u.created>? AND j.state NOT IN ('failed','cancelled')", (doc, time.time() - 86400)).fetchone()[0]
-    return 0 if counted else words
+def words_to_count(con, data, ex):
+    """A document counts once, with all its words, for all steps and for the versions saved on the way.
+    Only a text that is mostly new (more than half its words) counts again, so nobody can swap in another essay."""
+    words = Counter(t["value"] for t in tokens(ex["text"]))
+    for entry in data.get("counted", []):
+        row = con.execute("SELECT state FROM jobs WHERE id=?", (entry["job"],)).fetchone()
+        if not row or row["state"] in ("failed", "cancelled"):
+            continue
+        before = Counter(t["value"] for t in tokens(db.extraction(entry["version"])["text"]))
+        if 2 * sum((words - before).values()) <= sum(words.values()):
+            return 0
+    return sum(words.values())
 
 
 def start(con, owner, doc, step):
@@ -350,7 +356,10 @@ def start(con, owner, doc, step):
         return job
     if step not in STEPS:
         raise HTTPException(404, "Step not found.")
-    words = ex["word_count"]
+    recent = con.execute("SELECT count(*) FROM jobs j JOIN versions v ON v.id=j.version WHERE v.document=? AND j.kind IN ('analyse','humanize','grammar') "
+                         "AND j.created>?", (doc, time.time() - 86400)).fetchone()[0]
+    if recent >= config.CHECKS_PER_DOCUMENT and db.words_left(con, owner) is not None:
+        raise HTTPException(429, f"CHECK_LIMIT: You can check one document {config.CHECKS_PER_DOCUMENT} times in 24 hours. Please try again later.")
     if step == "sim":
         ready = []
         for source in data["sources"]:
@@ -366,11 +375,13 @@ def start(con, owner, doc, step):
             raise HTTPException(409, "NO_SOURCES: Add a file or a link to compare with.")
         settings_ = {"detector": False, "similarity": True, "reference_ids": ready, "urls": links, "search_queries": [], "keep_sources": True}
     elif step == "hum":
-        words = sum(len(tokens(ex["text"][a:b])) for a, b, _ in pointed_sentences(ex)[:MAX_SUGGESTIONS])
         settings_ = {"protected": mine["protected"], "language": mine["spelling"]}
     else:
         settings_ = {"language": mine["spelling"]}
-    job = db.new_job(con, owner, version["id"], STEPS[step], settings_, words=words_to_count(con, doc, words))
+    words = words_to_count(con, data, ex)
+    job = db.new_job(con, owner, version["id"], STEPS[step], settings_, words=words)
+    if words:
+        data["counted"] = data.get("counted", []) + [{"job": job, "version": version["id"]}]
     data["steps"][step] = {"job": job}
     store(con, doc, data)
     return job
