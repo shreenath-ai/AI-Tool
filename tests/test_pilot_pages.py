@@ -79,22 +79,3 @@ def test_public_pages_load_nothing_from_other_sites_and_fit_the_security_rules()
     assert fonts and all((root / font).is_file() for font in fonts)
     # Without the script the form must not put a password in the address bar.
     assert 'method="post"' in (root / "sign-in.html").read_text(encoding="utf-8")
-
-
-def test_this_version_has_three_tools_and_no_humanizer(owner, monkeypatch):
-    import os
-    import subprocess
-    import sys
-    from pathlib import Path
-    from writinglab import config
-    root = Path(__file__).resolve().parents[1]
-    env = {k: v for k, v in os.environ.items() if k != "WRITINGLAB_HUMANIZER"}
-    off = subprocess.run([sys.executable, "-c", "from writinglab import config; print(config.HUMANIZER)"], cwd=root, env=env, capture_output=True, text=True)
-    assert off.stdout.strip() == "False"
-    monkeypatch.setattr(config, "HUMANIZER", False)
-    assert owner.get("/api/me").json()["humanizer"] is False
-    for url, body in (("/api/revisions", {"version_id": "x", "start": 0, "end": 5}), ("/api/revisions/x/accept", {"reviewed": True})):
-        response = owner.post(url, json=body)
-        assert response.status_code == 404 and "HUMANIZER_OFF" in response.text
-    for name in ("landing.html", "sign-in.html", "privacy.html"):
-        assert "humanizer" not in (root / "static" / name).read_text(encoding="utf-8").lower(), name

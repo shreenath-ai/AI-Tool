@@ -7,7 +7,6 @@ from writinglab.main import app
 def isolated(tmp_path, monkeypatch):
     monkeypatch.setattr(config, "DATA", tmp_path)
     monkeypatch.setattr(db, "DATA", tmp_path)
-    monkeypatch.setattr(config, "HUMANIZER", True)  # switched off in this version, but its rules stay tested
     monkeypatch.setenv("WRITINGLAB_DATA", str(tmp_path))
     config.prepare()
     db.init()

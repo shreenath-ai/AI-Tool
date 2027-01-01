@@ -11,7 +11,6 @@ def test_beta_keeps_its_own_data_and_never_serves_the_local_detector():
 
 def test_beta_uses_secure_settings_and_local_ports_only():
     assert "WRITINGLAB_SECURE_COOKIE = '1'" in SCRIPT and "TAVILY_API_KEY = $null" in SCRIPT
-    assert "if ($Humanizer) { Start-Part 'model'" in SCRIPT
     assert "0.0.0.0" not in SCRIPT and "--public" not in SCRIPT
 
 

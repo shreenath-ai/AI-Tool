@@ -1,9 +1,6 @@
 'use strict';
 /* The landing page: one pinned scene, moved by the scroll position. Needs landing-hands.js and library-scene.js. */
 const $ = id => document.getElementById(id);
-/* The story is timed from 0 to 1. The part from SKIP to SKIP + GAP belonged to a tool this version does not have, so the scroll jumps over it. */
-const SKIP = .64, GAP = .11;
-const storyAt = p => { const s = p * (1 - GAP); return s < SKIP ? s : s + GAP; }, scrollAt = s => (s < SKIP ? s : s - GAP) / (1 - GAP);
 async function unpack(z) { const b = Uint8Array.from(atob(z), (c) => c.charCodeAt(0)); return new Uint8Array(await new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer()); }
 function drawAI(g, A, s, x, y, u) {
   const F = HANDS.nx * HANDS.ny, f = Math.max(0, Math.min(.9999, s)) * (HANDS.n - 1), i = Math.floor(f), m = f - i, a = i * F, b = Math.min(HANDS.n - 1, i + 1) * F, k = HANDS.c * u, X = x + (HANDS.x1 - HANDS.nx * HANDS.c) * u, Y = y - HANDS.y1 * u;
@@ -49,8 +46,9 @@ class Landing extends LibraryScene {
     /* a paused page, or one with reduced motion, still follows the scroll */
     this.sc.addEventListener('scroll', () => { if (this.W && (this.paused || this.mq.matches)) { this.sp = null; this.repaint(); } }, { passive: true });
     $('motion').onclick = () => { this.paused = !this.paused; $('motion').textContent = this.paused ? 'Play animation' : 'Pause animation'; };
-    document.querySelectorAll('[data-go]').forEach(b => { b.onclick = () => this.sc.scrollTo({ top: scrollAt(Number(b.dataset.go)) * (this.sc.scrollHeight - this.sc.clientHeight), behavior: this.mq.matches ? 'auto' : 'smooth' }); });
+    document.querySelectorAll('[data-go]').forEach(b => { b.onclick = () => this.sc.scrollTo({ top: b.dataset.go * (this.sc.scrollHeight - this.sc.clientHeight), behavior: this.mq.matches ? 'auto' : 'smooth' }); });
     document.querySelectorAll('[data-fix]').forEach(b => { b.onclick = () => this.fix(b); });
+    document.querySelectorAll('[data-pick]').forEach(b => { b.onclick = () => this.pick(Number(b.dataset.pick)); });
     const loop = now => {
       const dt = Math.min(50, now - (this.last || now)) / 1000; this.last = now;
       if (!this.paused && !this.mq.matches && this.W) { this.t += dt; this.px += (this.mx - this.px) * .06; this.py += (this.my - this.py) * .06; this.repaint(); }
@@ -65,6 +63,12 @@ class Landing extends LibraryScene {
     button.replaceWith(word); word.focus({ preventScroll: true }); this.fixed.add(button.dataset.fix);
     this.note('w', this.fixed.size === 3 ? 'w4' : 'w' + button.dataset.fix); this.find(); this.repaint();
   }
+  /* the visitor takes the suggestion (1) or keeps the sentence (2) */
+  pick(choice) {
+    const words = choice === 1 ? ['A', 'solve', 'this.'] : ['One', 'change', 'that.'];
+    words.forEach((w, i) => { document.querySelector('[data-choice=h' + (i + 1) + ']').textContent = w; });
+    this.note('p', 'p' + choice); document.querySelector('[data-note=p' + choice + '] button').focus({ preventScroll: true }); this.repaint();
+  }
   paint(ctx, t) { if (!this.W) return; ctx.setTransform(this.d, 0, 0, this.d, 0, 0); ctx.clearRect(0, 0, this.W, this.H); this.draw(ctx, this.W, this.H, t); }
   load() {
     if (this.loaded) return; this.loaded = true;
@@ -73,7 +77,7 @@ class Landing extends LibraryScene {
   }
   build(W, HH, d) {
     const box = this.cv.parentElement, B = this.cv.getBoundingClientRect(), zz = B.width / W || 1, q = (s) => box.querySelector(s), at = (s) => { const r = q(s).getBoundingClientRect(); return { x: (r.left - B.left) / zz, y: (r.top - B.top) / zz, w: r.width / zz, h: r.height / zz }; };
-    const E = this.E = { hero: q('.hero'), card: q('.card'), sheet: q('.sheet'), bg: q('.bg'), es: q('.essay'), t1: q('.t1'), tt: [1, 2, 3].map((i) => q('.tt' + i)), nn: [1, 2, 3].map((i) => q('.n' + i)), nav: q('.nav'), nb: [...box.querySelectorAll('.nav button')], fb: q('.fb'), ff: q('.ff'), end: q('.fin'), hang: q('.hang'), top: q('.top'), ink: q('.ink rect') };
+    const E = this.E = { hero: q('.hero'), card: q('.card'), sheet: q('.sheet'), bg: q('.bg'), es: q('.essay'), t1: q('.t1'), tt: [1, 2, 3, 4].map((i) => q('.tt' + i)), nn: [1, 2, 3, 4].map((i) => q('.n' + i)), nav: q('.nav'), nb: [...box.querySelectorAll('.nav button')], fb: q('.fb'), ff: q('.ff'), end: q('.fin'), hang: q('.hang'), top: q('.top'), ink: q('.ink rect') };
     E.hero.style.transform = E.card.style.transform = 'none'; E.sheet.style.transform = 'none';
     const r = this.r = at('.card'), nar = this.nar = W < 900, es = this.es = at('.essay'); this.fd = at('.fb');
     this.u = nar ? Math.max(6.2, W / 50) : Math.min(21, W / 66);
@@ -94,12 +98,13 @@ class Landing extends LibraryScene {
     this.dust = Array.from({ length: nar ? 46 : 90 }, () => [rnd(), rnd(), rnd(), rnd()]);
     for (const p of this.wing) p.push(rnd() * 6.283, 40 + rnd() * 230, rnd());
     this.cv2 = q('.cv2'); this.cv2.width = W * d; this.cv2.height = HH * d; this.o = this.cv2.getContext('2d'); this.zz = zz; this.makeWall(W, HH, d); this.makeWing();
-    this.step = W * .92; this.wo = 250 * this.q - W / 2 - this.step * 3; const n2 = this.n2 = at('.n2'), n3 = at('.n3'), fd0 = this.fd;
+    this.step = W * .92; this.wo = 250 * this.q - W / 2 - this.step * 3; const n2 = this.n2 = at('.n2'), n3 = this.n3 = at('.n3'), n4 = at('.n4'), fd0 = this.fd;
     this.lw = E.hang.offsetWidth; this.ly = E.hang.offsetTop + E.hang.offsetHeight * 300 / 330; this.soft = null; { const a = at('.act'), m = new DOMMatrix(getComputedStyle(E.end).transform).m42; this.ey = a.y - m + a.h + (nar ? 26 : 30); } this.ez = Math.min(1, nar ? .84 : .9, (HH - this.ey - (nar ? 40 : 56)) / es.h); this.ey = Math.max(this.ey, HH - (nar ? 66 : 56) - es.h * this.ez); const t0 = at('.tt2'); this.tx0 = { x: t0.x - 12, y: t0.y - 14, w: Math.min(t0.w, nar ? W : 460) + 24, h: nar ? t0.h + 22 : 250 };
     /* the desk things only appear where there is room for them */
-    const ly = HH - (nar ? 74 : 84), lh = nar ? Math.min(190, ly - n3.y - n3.h - 16) : Math.min(205, ly - HH / 2 - 76); this.lp = { x: nar ? W * .42 : W * .25, y: ly, h: lh, ok: lh > 90 };
+    const ly = HH - (nar ? 74 : 84), lh = nar ? Math.min(190, ly - n4.y - n4.h - 16) : Math.min(205, ly - HH / 2 - 76); this.lp = { x: nar ? W * .42 : W * .25, y: ly, h: lh, ok: lh > 90 };
+    const hw = HANDS.nx * HANDS.c * this.u, gy = nar ? n3.y + n3.h + 74 : n3.y + n3.h / 2, gap = nar ? 9 : n3.w / 2 + 12; this.hd = { y: gy, gap, k: (W / 2 - gap) / hw * 1.04, ok: !nar || HH - 70 - gy > 30 };
     const cw = Math.min(190, fd0.w * .46); this.cp = { x: W / 2 + es.w * this.ez / 2 - 26, y: this.ey - 4, w: 108 };
-    const lk = this.lp.h / 210; this.P = [[W / 2 - 4 * this.k, this.cy - 288 * this.k], nar ? [W * .52, 40] : [es.x - 120, es.y - 54], nar ? [W - 44, es.y - 2] : [es.x + es.w - 40, es.y - 16], nar ? [W - 50, n2.y + n2.h + 30] : [n2.x + n2.w - 36, n2.y - 40], this.lp.ok ? [this.lp.x + 34 * lk, this.lp.y - 214 * lk] : [W - 44, es.y - 2], [W / 2 - this.lw * .36, this.ly - this.lw * .17]];
+    const lk = this.lp.h / 210; this.P = [[W / 2 - 4 * this.k, this.cy - 288 * this.k], nar ? [W * .52, 40] : [es.x - 120, es.y - 54], nar ? [W - 44, es.y - 2] : [es.x + es.w - 40, es.y - 16], nar ? [W - 50, n2.y + n2.h + 30] : [n2.x + n2.w - 36, n2.y - 40], nar ? [W - 44, es.y - 2] : [n3.x + n3.w - 14, n3.y - 34], this.lp.ok ? [this.lp.x + 34 * lk, this.lp.y - 214 * lk] : [W - 44, es.y - 2], [W / 2 - this.lw * .36, this.ly - this.lw * .17]];
     /* every word starts somewhere loose around the page and ends in its own place in the essay */
     this.find(); const n = this.w.length, cols = nar ? 4 : 5, rows = Math.ceil(n / cols), ax = nar ? 6 : W * .4, aw = W - ax - (nar ? 6 : 24), ay = nar ? es.y - 4 : 84, ah = HH - ay - (nar ? (HH < 740 ? 34 : 120) : 190), slot = Array.from({ length: n }, (_, i) => i);
     for (let i = n - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [slot[i], slot[j]] = [slot[j], slot[i]]; }
@@ -133,15 +138,15 @@ class Landing extends LibraryScene {
     for (const m of [-1, 1]) { c.save(); c.scale(m * fl * (m < 0 ? .86 : 1), 1); c.drawImage(this.wc, 0, -184, 170, 300); c.restore(); }
     c.fillStyle = '#FFE9D6'; c.beginPath(); c.ellipse(0, 12, 5.5, 46, 0, 0, 7); c.fill(); c.strokeStyle = '#FFE2C4'; c.lineWidth = 3; for (const m of [-1, 1]) { c.beginPath(); c.moveTo(0, -30); c.quadraticCurveTo(m * 10, -74, m * 36, -92); c.stroke(); } c.restore();
   }
-  /* where the butterfly is at step u (0 = first screen, 5 = the last), in the long world */
+  /* where the butterfly is at step u (0 = first screen, 6 = the last), in the long world */
   at(u) {
-    const i = Math.max(0, Math.min(4, Math.floor(u))), v = Math.max(0, Math.min(1, u - i)), a = this.P[i], b = this.P[i + 1], C = this.step, l = Math.sin(v * 3.1416);
+    const i = Math.max(0, Math.min(5, Math.floor(u))), v = Math.max(0, Math.min(1, u - i)), a = this.P[i], b = this.P[i + 1], C = this.step, l = Math.sin(v * 3.1416);
     return [a[0] + i * C + (b[0] + C - a[0]) * v + Math.sin(v * 6.283) * this.W * .07, a[1] + (b[1] - a[1]) * v - l * this.H * (i % 2 ? -.1 : .12) + Math.sin(v * 6.283) * this.H * .05];
   }
   /* the thread it flies along */
   thread(c, u, cam, al) {
     c.save(); c.lineCap = 'round'; c.lineJoin = 'round'; const n = 90, back = Math.max(0, u - 1.5);
-    c.globalAlpha = al; c.setLineDash([2, 13]); c.strokeStyle = 'rgba(255,214,180,.5)'; c.lineWidth = 3; c.beginPath(); for (let i = 0; i <= 50; i++) { const p = this.at(Math.min(5, u + i / 50 * 1.1)); c[i ? 'lineTo' : 'moveTo'](p[0] - cam, p[1]); } c.stroke(); c.setLineDash([]);
+    c.globalAlpha = al; c.setLineDash([2, 13]); c.strokeStyle = 'rgba(255,214,180,.5)'; c.lineWidth = 3; c.beginPath(); for (let i = 0; i <= 50; i++) { const p = this.at(Math.min(6, u + i / 50 * 1.1)); c[i ? 'lineTo' : 'moveTo'](p[0] - cam, p[1]); } c.stroke(); c.setLineDash([]);
     const pts = []; for (let i = 0; i <= n; i++) { const p = this.at(back + (u - back) * i / n); pts.push([p[0] - cam, p[1]]); }
     const g = c.createLinearGradient(pts[0][0], 0, pts[n][0] + .1, 0); g.addColorStop(0, 'rgba(142,120,255,.35)'); g.addColorStop(.6, '#B9ABFF'); g.addColorStop(1, '#FFB48C'); c.strokeStyle = g;
     for (const [w, a] of [[16, .13], [8, .25], [3, 1]]) { c.globalAlpha = a * al; c.lineWidth = w; c.beginPath(); pts.forEach((p, i) => c[i ? 'lineTo' : 'moveTo'](p[0], p[1])); c.stroke(); } c.restore();
@@ -157,14 +162,14 @@ class Landing extends LibraryScene {
   find() { this.mk = [...this.E.hero.parentElement.querySelectorAll('.n2 .m')]; this.s2 = [...this.E.es.querySelectorAll('.s2')]; this.w = [...this.E.es.querySelectorAll('.w')]; }
   draw(c, W, HH, t) {
     const e = (x) => { x = x < 0 ? 0 : x > 1 ? 1 : x; return x * x * (3 - 2 * x); }, { E, r, es, k, cy, y, fd } = this, nar = this.nar, sc = this.sc, max = sc.scrollHeight - sc.clientHeight;
-    let to = max > 0 ? storyAt(Math.min(1, sc.scrollTop / max)) : 0; if (this.mq.matches) to = [0, .19, .43, .57, .82, 1].reduce((a, b) => Math.abs(b - to) < Math.abs(a - to) ? b : a);
+    let to = max > 0 ? Math.min(1, sc.scrollTop / max) : 0; if (this.mq.matches) to = [0, .19, .43, .57, .7, .82, 1].reduce((a, b) => Math.abs(b - to) < Math.abs(a - to) ? b : a);
     this.sp = this.sp == null || this.mq.matches ? to : Math.abs(to - this.sp) < .0004 ? to : this.sp + (to - this.sp) * .13; const S = this.sp, on = (a, b) => e((S - a) / (b - a));
     const show = (el, o, tf) => { el.style.opacity = o; el.style.visibility = o < .01 ? 'hidden' : 'visible'; if (tf != null) el.style.transform = tf; };
     const A = on(0, .115), m = on(.015, .095), F = on(.875, .94), drop = on(.935, .98), T = on(.965, .995);
     const cx = W / 2, mid = cx, u = t, back = 0, hit = t - 2.15, lit = e(hit / .5), mx = this.px * 10;
     const o = this.o; o.setTransform(this.d, 0, 0, this.d, 0, 0); o.clearRect(0, 0, W, HH);
     /* one camera move through the library: u counts the steps of the story */
-    const u6 = on(.015, .15) + on(.235, .36) + on(.485, .545) + on(.75, .81) + on(.865, .975), cam = u6 * this.step, dawn = on(.84, .96) * .12, wa = on(.03, .12);
+    const u6 = on(.015, .15) + on(.235, .36) + on(.485, .545) + on(.615, .675) + on(.74, .8) + on(.865, .975), cam = u6 * this.step, dawn = on(.84, .96) * .12, wa = on(.03, .12);
     if (wa > 0) { this.library(c, W, HH, t, S, cam, wa, dawn);
       const sh = c.createLinearGradient(0, 0, nar ? 0 : W * .62, nar ? HH * .5 : 0), sa = wa * (1 - on(.87, .93) * .75); sh.addColorStop(0, 'rgba(13,7,30,' + .86 * sa + ')'); sh.addColorStop(nar ? .5 : .55, 'rgba(13,7,30,' + .72 * sa + ')'); sh.addColorStop(1, 'rgba(13,7,30,' + .3 * sa + ')'); c.fillStyle = sh; c.fillRect(0, 0, W, HH);
       for (let i = 0; i < 7; i++) { if (nar && !(i % 2 === 0)) continue; const p = this.dust[i], dp = .55 + p[2] * .7, R = W + 260, X = ((p[0] * R + i * R / 7 - cam * dp + t * 14 * dp) % R + R) % R - 130, Y = HH * (i % 2 ? .1 + p[1] * .1 : .74 + p[1] * .16) + Math.sin(t * .9 + i * 2) * 14; c.globalAlpha = wa * .75 * (1 - F); this.birdBook(c, X, Y, .45 + dp * .45, Math.sin(t * 3.2 + i * 1.7) * .8 + .25, Math.sin(t * .7 + i) * .12); } c.globalAlpha = 1;
@@ -172,6 +177,8 @@ class Landing extends LibraryScene {
       const Tt = this.tx0; c.save(); c.beginPath(); c.rect(0, 0, W, HH); c.rect(Tt.x, Tt.y, Tt.w, Tt.h); c.clip('evenodd'); this.thread(c, u6, cam, 1); c.restore(); c.save(); c.beginPath(); c.rect(Tt.x, Tt.y, Tt.w, Tt.h); c.clip(); this.thread(c, u6, cam, F > .5 ? 1 : .16); c.restore(); }
     /* the brief falls into an open book, and the words come out of it */
     const bo = on(.05, .1) * (1 - on(.27, .33)); if (bo > 0) { const B = this.bk, by = B.y + (1 - bo) * 260, g = c.createLinearGradient(0, by, 0, by - HH * .75); g.addColorStop(0, 'rgba(255,214,150,' + .6 * bo + ')'); g.addColorStop(1, 'rgba(166,141,255,0)'); c.fillStyle = g; c.beginPath(); c.moveTo(B.x - B.w * .3, by); c.lineTo(B.x - B.w * .95, by - HH * .75); c.lineTo(B.x + B.w * .95, by - HH * .75); c.lineTo(B.x + B.w * .3, by); c.fill(); this.openBook(c, B.x, by, B.w, 1); }
+    /* humanizer: the two hands from the first screen come back. One offers, the other decides */
+    const hp = on(.645, .69) * (1 - on(.74, .765)); if (hp > 0 && this.ai && this.hd.ok) { const D = this.hd, off = (1 - hp) * W * .5, bob = Math.sin(t * 1.2) * 2; for (const m of [-1, 1]) { const gx = W / 2 + m * D.gap, R = 90, g = c.createRadialGradient(gx, D.y, 0, gx, D.y, R); g.addColorStop(0, m < 0 ? 'rgba(150,124,255,.8)' : 'rgba(255,138,76,.8)'); g.addColorStop(1, 'rgba(60,34,160,0)'); c.globalAlpha = hp; c.fillStyle = g; c.fillRect(gx - R, D.y - R, 2 * R, 2 * R); c.globalAlpha = 1; c.save(); c.translate(gx + m * (off + 4 + bob), D.y + (m > 0 ? 6 : 0)); c.scale(D.k, D.k); (m < 0 ? this.ai : this.me)(c, .95, 0, 0); c.restore(); } }
     /* AI check: the desk lamp flickers once and stays off, because this tool is off */
     const lp = on(.768, .8) * (1 - on(.862, .885)); if (lp > 0 && this.lp.ok) { const f = S < .8 ? 1 : S > .822 ? 0 : Math.sin(S * 2600) > 0 ? .8 : .15; this.lamp(c, this.lp.x, this.lp.y, this.lp.h, f, lp); }
     if (F > 0) { const g = c.createLinearGradient(0, 0, 0, HH); g.addColorStop(0, 'rgba(20,8,48,' + .58 * F + ')'); g.addColorStop(.3, 'rgba(20,8,48,' + .42 * F + ')'); g.addColorStop(.48, 'rgba(20,8,48,0)'); g.addColorStop(.62, 'rgba(20,8,48,' + .2 * F + ')'); g.addColorStop(.74, 'rgba(20,8,48,' + .8 * F + ')'); g.addColorStop(1, 'rgba(20,8,48,' + .7 * F + ')'); c.fillStyle = g; c.fillRect(0, 0, W, HH); }
@@ -219,7 +226,7 @@ class Landing extends LibraryScene {
       const bl = Math.sin(on(.03, .13) * 3.1416); if (bl > .01) { const g1 = c.createRadialGradient(cx, r.y + r.h / 2, 0, cx, r.y + r.h / 2, W * .6); g1.addColorStop(0, 'rgba(255,236,214,' + .8 * bl + ')'); g1.addColorStop(.3, 'rgba(166,141,255,' + .5 * bl + ')'); g1.addColorStop(1, 'rgba(106,72,234,0)'); c.fillStyle = g1; c.fillRect(0, 0, W, HH); }
     }
     const lit0 = S < .945 ? 0 : S < .95 ? .7 : S < .956 ? .1 : S < .96 ? .85 : S < .964 ? .3 : 1; this.lon = this.lon == null || this.mq.matches || this.paused ? lit0 : this.lon + (lit0 - this.lon) * .4; E.hang.style.setProperty('--on', this.lon.toFixed(3)); show(E.hang, F > 0 ? 1 : 0, 'translateY(' + -(1 - F) * 110 + '%) rotate(' + Math.sin(t * .9) * 1.6 + 'deg)');
-    const bz = on(.945, .98); if (bz > 0) { if (!this.soft) { const z = 1 / 7, v = this.soft = document.createElement('canvas'); v.width = Math.ceil(W * z); v.height = Math.ceil(HH * z); const b = v.getContext('2d'); b.setTransform(z, 0, 0, z, 0, 0); this.library(b, W, HH, 3, 4, this.step * 5, 1, .12); } c.globalAlpha = bz; c.imageSmoothingQuality = 'high'; c.drawImage(this.soft, 0, 0, this.soft.width * 7, this.soft.height * 7); const g = c.createRadialGradient(W / 2, HH * .5, Math.min(W, HH) * .3, W / 2, HH * .5, Math.max(W, HH) * .62); g.addColorStop(0, 'rgba(13,5,38,.1)'); g.addColorStop(1, 'rgba(13,5,38,.78)'); c.fillStyle = g; c.fillRect(0, 0, W, HH); c.globalAlpha = 1; }
+    const bz = on(.945, .98); if (bz > 0) { if (!this.soft) { const z = 1 / 7, v = this.soft = document.createElement('canvas'); v.width = Math.ceil(W * z); v.height = Math.ceil(HH * z); const b = v.getContext('2d'); b.setTransform(z, 0, 0, z, 0, 0); this.library(b, W, HH, 3, 4, this.step * 6, 1, .12); } c.globalAlpha = bz; c.imageSmoothingQuality = 'high'; c.drawImage(this.soft, 0, 0, this.soft.width * 7, this.soft.height * 7); const g = c.createRadialGradient(W / 2, HH * .5, Math.min(W, HH) * .3, W / 2, HH * .5, Math.max(W, HH) * .62); g.addColorStop(0, 'rgba(13,5,38,.1)'); g.addColorStop(1, 'rgba(13,5,38,.78)'); c.fillStyle = g; c.fillRect(0, 0, W, HH); c.globalAlpha = 1; }
     if (F > 0) { this.scene(c, W, HH, t, this.lon * F, this.ly, F, W > 999, this.lw, 1); this.scene(c, W, HH, t, this.lon * F, this.ly, F, W > 999, this.lw, 2); }
     if (F < 0) { const fx = fd.x + fd.w / 2, fy = fd.y + fd.h * .5, R = fd.w * 1.25, g = c.createRadialGradient(0, 0, 0, 0, 0, R); c.save(); c.globalAlpha = F * (.75 + .25 * T); c.translate(fx, fy); c.scale(1.35, .72); g.addColorStop(0, 'rgba(132,98,255,.9)'); g.addColorStop(.45, 'rgba(84,52,200,.42)'); g.addColorStop(1, 'rgba(60,34,160,0)'); c.fillStyle = g; c.fillRect(-R, -R, 2 * R, 2 * R); c.restore(); }
     show(E.hero, 1 - e(A * 1.6), 'translateY(' + -A * 90 + 'px)'); show(E.card, 1 - e(A * 2.4), 'translateY(' + A * 90 + 'px)');
@@ -236,9 +243,9 @@ class Landing extends LibraryScene {
     /* ink closes around the page as the words settle */
     E.ink.style.strokeDashoffset = 1 - on(.27, .385); E.ink.parentNode.style.opacity = on(.265, .28) * (1 - on(.87, .895));
     const inn = on(.085, .125), gone = on(.355, .38); show(E.t1, inn * (1 - gone), 'translateY(' + ((1 - inn) * 46 - gone * 46) + 'px)');
-    /* the three tools, one after the other, on the same essay */
-    const K = [[.375, .51], [.51, .64], [.755, .88]]; let cur = 0;
-    for (let i = 0; i < 3; i++) { const [k0, k1] = K[i], a = on(k0, k0 + .025), z = on(k1 - .022, k1), o = a * (1 - z), ty = (1 - a) * 46 - z * 46; if (S > k0 + .008 && S < k1 - .006) cur = i + 1; show(E.tt[i], o, 'translateY(' + ty + 'px)'); show(E.nn[i], o, 'translateY(' + (1 - a) * 30 + 'px)'); }
+    /* the four real tools, one after the other, on the same essay */
+    const K = [.375, .51, .64, .765, .88]; let cur = 0;
+    for (let i = 0; i < 4; i++) { const a = on(K[i], K[i] + .025), z = on(K[i + 1] - .022, K[i + 1]), o = a * (1 - z), ty = (1 - a) * 46 - z * 46; if (S > K[i] + .008 && S < K[i + 1] - .006) cur = i + 1; show(E.tt[i], o, 'translateY(' + ty + 'px)'); show(E.nn[i], o, 'translateY(' + (1 - a) * 30 + 'px)'); }
     if (cur !== this.cur) { this.cur = cur; E.es.dataset.tool = cur; E.nb.forEach((b, i) => { b.setAttribute('aria-current', i + 1 === cur ? 'step' : 'false'); }); } show(E.nav, on(.375, .4) * (1 - on(.86, .88)));
     const up = (1 - F) * (HH - fd.y + 40), give = Math.sin(Math.max(0, Math.min(1, (S - .965) / .03)) * 3.1416) * 7, ft = 'translateY(' + (up + give) + 'px)'; show(E.fb, F > 0 ? 1 : 0, ft); show(E.ff, F > 0 ? 1 : 0, ft + ' perspective(900px) rotateX(' + -24 * F * (1 - on(.96, .99)) + 'deg)');
     /* the pencil points at the next mistake, then ticks the finished page */
@@ -252,7 +259,7 @@ class Landing extends LibraryScene {
     /* the cap lands on the finished folder */
     const ca = on(.962, .996); if (ca < 0) { const P = this.cp; this.cap(o, P.x, P.y - (1 - ca) * HH * .6 - Math.abs(Math.sin(ca * 9.42)) * (1 - ca) * 40, P.w, .14 - (1 - ca) * .9, Math.sin(t * 1.6) * 5); }
     /* the butterfly leads from the first screen to the last */
-    if (A >= .002) { const p = this.at(u6), q1 = this.at(Math.min(5, u6 + .02)), mv = Math.abs(u6 - Math.round(u6)) > .02, z1 = nar ? .2 : .3, zb = this.k * .84 + (z1 - this.k * .84) * Math.min(1, u6 * 1.6); this.butterfly(o, p[0] - cam, p[1] + Math.sin(t * 1.7) * 3, zb, mv ? .35 + .75 * Math.abs(Math.cos(t * 9)) : 1 + .16 * Math.sin(t * 2.1), mv ? Math.max(-.2, Math.min(.9, Math.atan2(q1[1] - p[1], q1[0] - p[0]) + .7)) : .3); }
+    if (A >= .002) { const p = this.at(u6), q1 = this.at(Math.min(6, u6 + .02)), mv = Math.abs(u6 - Math.round(u6)) > .02, z1 = nar ? .2 : .3, zb = this.k * .84 + (z1 - this.k * .84) * Math.min(1, u6 * 1.6); this.butterfly(o, p[0] - cam, p[1] + Math.sin(t * 1.7) * 3, zb, mv ? .35 + .75 * Math.abs(Math.cos(t * 9)) : 1 + .16 * Math.sin(t * 2.1), mv ? Math.max(-.2, Math.min(.9, Math.atan2(q1[1] - p[1], q1[0] - p[0]) + .7)) : .3); }
     show(E.end, T, 'translateY(' + (1 - T) * 30 + 'px)');
   }
 }
