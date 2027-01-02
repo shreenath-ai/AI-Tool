@@ -26,8 +26,11 @@ foreach ($port in 8765, 8081, 8082) {
 }
 New-Item -ItemType Directory -Path $models -Force | Out-Null
 # The detector on this PC was trained on text we may only use for local research, so it must never be served.
-# The test app looks for models here, where only the rewriter's description is copied.
+# The test app looks for models here, where only the rewriter's description and the small model that finds papers are copied.
 Copy-Item -LiteralPath (Join-Path $root 'models\rewriter.json') -Destination $models -Force
+$meaning = Join-Path $root 'models\sentence-meaning'
+if (Test-Path -LiteralPath $meaning) { Copy-Item -LiteralPath $meaning -Destination $models -Recurse -Force }
+else { Write-Output 'Paper finder not installed (run scripts\setup_models.py sources); the similarity checker will not look for papers.' }
 if (Test-Path -LiteralPath (Join-Path $models 'detector')) { throw "Remove $models\detector: the test must not serve a detector." }
 
 $settings = @{
