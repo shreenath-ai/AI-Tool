@@ -23,6 +23,7 @@ A free public version for international students writing in English, live from *
 
 - **Step-by-step flow** (founder, 1 January 2027): the approved screens are built, see `docs/FLOW.md`. Paste, Word or PDF; each step reads the newest saved version; Word files come back as the same file. Each essay counts once towards the 5,000 daily words, for all steps and saved versions (founder, 1 January 2027).
 - **Similarity checker writes the citation** (founder, 2 January 2027): it offers the finished quotation, citation and reference entry and puts them into the document when the student accepts, instead of telling the student to do it. Details are read from the source, never invented (`docs/FLOW.md`).
+- **Similarity checker finds the sources itself** (founder, 2 January 2027): the student adds no sources; the app reads the whole document, finds real papers in free databases and offers the finished citation; the student presses "Use this". Built on branch `claude/find-citations`. Key words (not sentences) go to OpenAlex, Europe PMC and Crossref, so the privacy page changed (`docs/FLOW.md`, "Finding papers").
 
 ## Rules
 

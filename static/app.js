@@ -97,6 +97,10 @@ function align() {
 async function fetchDoc(id) { const d = await api('/api/flow/' + id); doc = d; align(); return d; }
 
 /* ---------- sources to compare with ---------- */
+let find = true; // look for papers for sentences without a source; the student can switch it off
+const finding = () => !!doc.finds && find;
+const ABOUT = 'We look for real research papers for sentences that need a source, and write the citation for you.';
+const finder = () => doc.finds ? `<label class="tick"><input type="checkbox" data-in="find"${find ? ' checked' : ''}><span>Find papers for me. Only key words from those sentences go to open paper databases (OpenAlex, Europe PMC, Crossref), never your text or your name.</span></label>` : '';
 function sources() {
   const list = doc.sources.map(s => `<li${s.state === 'failed' ? ' class="bad"' : ''}><span>${esc(s.name)}${s.state === 'failed' ? ': we could not read this file' : s.state !== 'ready' ? ', reading' : ''}</span><button type="button" data-do="drop:${s.id}" aria-label="Remove ${esc(s.name)}">×</button></li>`).join('');
   return `${list ? `<ul class="chips">${list}</ul>` : ''}<div class="row"><button type="button" class="no" data-do="addfile">Add a file</button><button type="button" class="no" data-do="addlink">Add a link</button><input type="file" class="sr" id="srcfile" accept=".docx,.pdf" multiple tabindex="-1" aria-hidden="true"></div>${view.link ? '<form class="linkrow" id="linkform"><input type="url" id="link" aria-label="Link to a public web page" placeholder="https://" maxlength="2000" required><button class="no">Add</button></form>' : ''}`;
@@ -133,7 +137,7 @@ function drawRead() {
   const notes = doc.warnings.filter(w => !/^A PDF does not/.test(w));
   show(`<main class="ap rd"><div class="room"></div>${bar()}<div class="rw"><article class="pa tx" tabindex="0" aria-label="The text we read">${paper(withItalic, 'h2', 'h3')}</article>
 <section class="ask"><h1 class="big">Is this your text?</h1><p>We read ${many(doc.words, 'word')} in ${esc(doc.title)}. Check that nothing is missing before we start.</p>${notes.length ? `<ul class="warnl">${notes.map(w => `<li>${esc(w)}</li>`).join('')}</ul>` : ''}<p class="say" role="alert"></p><label class="tick"><input type="checkbox" id="ok"${ticked ? ' checked' : ''}><span>Yes, the text is complete, in order and in English</span></label>
-<div class="src"><h2>Compare with your sources</h2><p>Similarity looks for matching words in the sources you add here. It does not search the web.</p>${sources()}</div>
+<div class="src"><h2>${doc.finds ? 'Your sources' : 'Compare with your sources'}</h2>${doc.finds ? `<p>${ABOUT}</p>${finder()}<p>Did you copy or reword something? Add that source too, and we look for matching words.</p>` : '<p>Similarity looks for matching words in the sources you add here. It does not search the web.</p>'}${sources()}</div>
 <div class="row"><button type="button" class="go${ticked ? '' : ' off'}" data-do="begin" aria-disabled="${!ticked}">Start the check</button><button type="button" class="lkb" data-do="away">Use a different file</button></div></section></div></main>`, doc.title);
   q('.tx').scrollTop = top;
   q('#ok').addEventListener('change', e => { const g = q('[data-do=begin]'); g.classList.toggle('off', !e.target.checked); g.setAttribute('aria-disabled', !e.target.checked); });
@@ -167,22 +171,23 @@ const choiceKey = k => 'sb-' + step(k).job;
 const chosen = k => view.pick[k + step(k).job] ||= store.get(choiceKey(k)) || {};
 const keepChoices = k => store.set(choiceKey(k), chosen(k));
 const using = k => step(k).state === 'review' ? Object.values(chosen(k)).filter(c => c.c === 'use').length : 0;
-const result = (k, i) => { const c = chosen(k)[i.id]; return c?.own ?? c?.pick ?? i.to; };
+const option = i => i.options ? i.options.find(o => o.source === chosen('sim')[i.id]?.pick) || i.options[0] : i;
+const result = (k, i) => { const c = chosen(k)[i.id]; return c?.own ?? (i.options ? option(i).to : c?.pick ?? i.to); };
 const unsaved = k => ['sim', 'hum', 'gram'].find(x => x !== k && using(x));
 
 async function open(k) {
   Object.assign(view, { tab: k, edit: '', tick: false, error: '' });
   draw(true);
-  if (['sim', 'hum', 'gram'].includes(k) && step(k).state === 'new' && !unsaved(k) && !(k === 'sim' && !doc.sources.length)) await begin(k);
+  if (['sim', 'hum', 'gram'].includes(k) && step(k).state === 'new' && !unsaved(k) && !(k === 'sim' && !doc.sources.length && !finding())) await begin(k);
   if (k === 'fin') await recheck();
 }
 async function begin(k) {
   if (view.busy) return; view.busy = true; const mine = visit;
-  try { await api(`/api/flow/${doc.id}/${k}/start`, {}); await fetchDoc(doc.id); } catch (e) { view.error = e.message; }
+  try { await api(`/api/flow/${doc.id}/${k}/start`, k === 'sim' ? { find } : {}); await fetchDoc(doc.id); } catch (e) { view.error = e.message; }
   view.busy = false; if (mine === visit) draw(true);
 }
 async function recheck() {
-  const s = step('sim'); if (s.state !== 'done' || s.skipped || doc.final) return;
+  const s = step('sim'); if (s.state !== 'done' || s.skipped || s.share === null || doc.final) return;
   const mine = visit;
   try { await api(`/api/flow/${doc.id}/final/start`, {}); await fetchDoc(doc.id); } catch { return; /* the page then shows the first value only */ }
   if (mine === visit) draw();
@@ -195,10 +200,10 @@ async function workAct(k, v) {
   if (k === 'tab') return open(v);
   if (k === 'at') { view.at[t] = +v; view.edit = ''; if (chosen(t)[items[+v].id]) { delete chosen(t)[items[+v].id]; keepChoices(t); view.tick = false; } }
   if (k === 'go') { view.at[t] = (view.at[t] + +v + items.length) % items.length; view.edit = ''; }
-  if (k === 'pick') { chosen(t)[item.id] = { pick: item.replacements[+v] }; }
+  if (k === 'pick') { chosen(t)[item.id] = { pick: item.options ? item.options[+v].source : item.replacements[+v] }; }
   if (k === 'use') { if (clash(t, item)) return toast('This overlaps a change you already chose.'); chosen(t)[item.id] = { c: 'use', ...(chosen(t)[item.id]?.pick ? { pick: chosen(t)[item.id].pick } : {}) }; keepChoices(t); next(); }
   if (k === 'keep') { chosen(t)[item.id] = { c: 'keep' }; keepChoices(t); next(); }
-  if (k === 'own') { const own = view.typed.replace(/\s+/g, ' ').trim(); if (!own) return; chosen(t)[item.id] = { c: 'use', own }; keepChoices(t); view.edit = ''; next(); }
+  if (k === 'own') { const own = view.typed.replace(/\s+/g, ' ').trim(); if (!own) return; chosen(t)[item.id] = { c: 'use', own, ...(item.options ? { pick: option(item).source } : {}) }; keepChoices(t); view.edit = ''; next(); }
   if (k === 'edit') { view.edit = v; view.typed = result(t, item) ?? item.original; }
   if (k === 'ask') view.edit = 'src';
   if (k === 'details') {
@@ -216,7 +221,7 @@ function next() { const t = view.tab, items = step(t).items, i = items.findIndex
 async function save(t) {
   if (view.busy) return; view.busy = true; draw();
   const body = { reviewed: view.tick, version_id: doc.version, choices: {} }, mine = visit;
-  if (step(t).state === 'review') for (const i of step(t).items) { const c = chosen(t)[i.id]; if (c?.c === 'use') body.choices[i.id] = c.own !== undefined ? { own: c.own } : c.pick ? { pick: c.pick } : {}; }
+  if (step(t).state === 'review') for (const i of step(t).items) { const c = chosen(t)[i.id]; if (c?.c === 'use') body.choices[i.id] = { ...(c.own !== undefined ? { own: c.own } : {}), ...(c.pick && (i.options || c.own === undefined) ? { pick: c.pick } : {}) }; }
   const key = choiceKey(t);
   try {
     const r = await api(`/api/flow/${doc.id}/${t}/save`, body); try { sessionStorage.removeItem(key); } catch { /* storage is off */ }
@@ -228,6 +233,12 @@ async function save(t) {
 /* The share of words still without a proper citation, with the choices made so far. Measured again on the final text. */
 const share = () => { const s = step('sim'), used = s.items.filter(i => chosen('sim')[i.id]?.c === 'use').reduce((n, i) => n + i.words, 0); return Math.max(0, s.share - 100 * used / doc.words); };
 const pct = n => n > 0 && n < .5 ? 'under 1%' : Math.round(n) + '%';
+/* Sentences that need a source and did not get one are named, so that nobody thinks the text is complete. */
+function without(f) {
+  if (!f) return '';
+  const why = f.unavailable === 'FIND_BUDGET' ? 'We ran out of time, so some sentences were not looked up.' : f.unavailable ? 'The search for papers did not work this time, so some sentences were not looked up. You can try again later.' : f.looked < f.total ? `We looked up the ${f.looked} clearest of ${f.total} sentences.` : '';
+  return (why ? `<div class="warn">${why}</div>` : '') + (f.without.length ? `<details class="soft"><summary>${f.without.length === 1 ? '1 more sentence may need a source' : `${f.without.length} more sentences may need a source`}</summary><p>We found no paper that clearly says the same. Add a source yourself, or check that the sentence is right.</p><ul>${f.without.map(x => `<li>${esc(x)}</li>`).join('')}</ul></details>` : '');
+}
 /* What we could not read in the source is said, never guessed. */
 function gaps(c) {
   const d = c.details || {}, no = [], m = d.missing || [];
@@ -252,23 +263,24 @@ function panel() {
     const now = f?.state === 'succeeded' ? ', now ' + pct(f.share) : f && f.state !== 'failed' ? ', checking again' : '';
     const line2 = (k, what) => step(k).state === 'done' ? (step(k).total ? `${step(k).used} of ${step(k).total} ${what}` : 'Nothing found') : 'Not finished';
     return H(open.length ? 'Not finished yet' : 'Your document is ready', open.length ? 'You can download now, or go back to the steps you have not saved.' : 'Read it once more before you hand it in.') + (open.length ? row(...open.map(k => B(NAMES[k], 'tab:' + k, 'no'))) : '')
-      + `<ul class="sum">${r('sim', a.state !== 'done' ? 'Not finished' : a.skipped ? 'Skipped, no sources added' : pct(a.share) + now)}${r('hum', line2('hum', 'changed'))}${r('gram', line2('gram', 'corrected'))}${r('ai', 'Off for now')}</ul>`
+      + `<ul class="sum">${r('sim', a.state !== 'done' ? 'Not finished' : a.skipped ? 'Skipped, no sources added' : a.share === null ? line2('sim', 'sources added') : pct(a.share) + now)}${r('hum', line2('hum', 'changed'))}${r('gram', line2('gram', 'corrected'))}${r('ai', 'Off for now')}</ul>`
       + `<div class="row"><a class="go" href="/api/documents/${doc.id}/word" download>Download Word</a></div><p>${doc.word_file ? 'This is your own Word file with the changes in it.' : 'This is a new, simple Word file with your text and the changes.'}</p><p class="soft foot">${many(doc.versions, 'version')} ${doc.versions === 1 ? 'is' : 'are'} kept until ${day(doc.delete_on)}. Check your university’s rules on AI help, and say which tools you used if you have to.</p>`;
   }
   const other = unsaved(t);
   if (other && s.state === 'new') return H('Save your other changes first', `You chose changes in the ${NAMES[other]} that are not saved yet. The ${NAMES[t]} reads the newest saved version.`) + row(B('Go back to the ' + NAMES[other], 'tab:' + other));
   if (view.error) return H('This did not start', esc(view.error)) + row(B('Try again', 'again'), ...(t === 'fin' ? [] : [B('Go to ' + after, 'tab:' + KEYS[KEYS.indexOf(t) + 1], 'no')]));
   if (s.state === 'failed') return H('This check stopped', esc(plain(s.error))) + row(B('Try again', 'again'));
-  if (t === 'sim' && s.state === 'new' && !view.busy) return H('Compare with your sources', 'Add the books, articles or pages you used. We look for words that match them. We do not search the web.') + `<div class="src">${sources()}</div>` + row(...(doc.sources.length ? [B(waiting() ? 'Reading your sources' : 'Start the check', 'again', 'go', waiting() ? ' disabled' : '')] : []), B('Skip this step', 'skip', 'no'));
-  if (s.state === 'new' || s.state === 'working') return H({ sim: 'Comparing with your sources', hum: 'Reading every sentence', gram: 'Checking grammar' }[t], 'We are reading the whole document' + (doc.versions > 1 ? ', with the changes you saved.' : '.')) + '<div class="bar2" aria-hidden="true"><i></i></div>' + (s.stage && !/^(Processing|Starting|Waiting for worker)/.test(s.stage) ? `<p>${esc(s.stage)}</p>` : '') + `<p class="soft">Step ${KEYS.indexOf(t) + 1} of 4${t === 'hum' ? ', the slowest one. We write a suggestion only for the sentences we point at.' : '.'} You can leave this page and come back.</p>`;
+  if (t === 'sim' && s.state === 'new' && !view.busy) return (doc.finds ? H('Your sources', ABOUT) + finder() + '<p>You can also add the books, articles or pages you used. We look for words that match them.</p>' : H('Compare with your sources', 'Add the books, articles or pages you used. We look for words that match them. We do not search the web.')) + `<div class="src">${sources()}</div>` + row(...(doc.sources.length || finding() ? [B(waiting() ? 'Reading your sources' : 'Start the check', 'again', 'go', waiting() ? ' disabled' : '')] : []), B('Skip this step', 'skip', 'no'));
+  if (s.state === 'new' || s.state === 'working') return H({ sim: finding() ? 'Looking for your sources' : 'Comparing with your sources', hum: 'Reading every sentence', gram: 'Checking grammar' }[t], 'We are reading the whole document' + (doc.versions > 1 ? ', with the changes you saved.' : '.')) + '<div class="bar2" aria-hidden="true"><i></i></div>' + (s.stage && !/^(Processing|Starting|Waiting for worker)/.test(s.stage) ? `<p>${esc(s.stage)}</p>` : '') + `<p class="soft">Step ${KEYS.indexOf(t) + 1} of 4${t === 'hum' ? ', the slowest one. We write a suggestion only for the sentences we point at.' : t === 'sim' && finding() ? '. Finding papers takes one to three minutes.' : '.'} You can leave this page and come back.</p>`;
   if (s.state === 'done') return H(NAMES[t] + ' is done', s.skipped ? 'You skipped this step.' : s.total ? `You used ${s.used} of ${many(s.total, 'suggestion')}.` : 'There was nothing to change.') + row(B('Continue to ' + after, 'tab:' + KEYS[KEYS.indexOf(t) + 1]));
 
   const items = s.items, pick = chosen(t), c = items[view.at[t]], left = items.filter(i => !pick[i.id]?.c).length, used = using(t);
   const miss = t === 'sim' && s.unread > 0 ? `<div class="warn">We could not read ${many(s.unread, 'source')}, so ${s.unread === 1 ? 'it was' : 'they were'} not compared.</div>` : '';
-  if (t === 'sim' && !s.checked_sources) return H('We could not read your sources', 'So nothing was compared, and there is no result. Add a file, or a link that opens without signing in.') + `<div class="src">${sources()}</div>` + row(B('Skip this step', 'skip', 'no'));
-  const head = t === 'sim' ? `<div class="score"><b>${pct(share()).replace('under ', '<')}</b><span>of your words match a source without a proper citation</span></div>`.replace('<1%', '&lt;1%') : `<h2>${t === 'hum' ? (items.length === 1 ? 'This sentence might sound like AI' : `These ${items.length} sentences might sound like AI`) : many(items.length, 'possible mistake')}</h2>`;
-  if (!items.length) return (t === 'sim' ? head + miss + `<p>We compared your text with ${many(s.checked_sources, 'source')} and found nothing to fix. Text from anywhere else would not show here.</p>` : H(t === 'hum' ? 'No stock phrases found' : 'No mistakes found', t === 'hum' ? 'We did not find a sentence to point at. This does not say who wrote the text.' : 'The checker found nothing. It can miss mistakes, so read your text once more.')) + row(B('Continue to ' + after, 'save', 'go', view.busy ? ' disabled' : ''));
-  if (!left) return head + miss + `<p><strong>${used ? `You changed ${used} of ${items.length}.` : 'You kept everything as it was.'}</strong> Tap a marked place in the text to decide again.</p>` + (used ? `<label class="tick"><input type="checkbox" data-in="tick"${view.tick ? ' checked' : ''}><span>I read these changes in the text</span></label>` : '') + row(B(view.busy ? 'Saving' : (used ? 'Save and continue to ' : 'Continue to ') + after, 'save', 'go need', view.busy || used && !view.tick ? ' disabled' : ''));
+  if (t === 'sim' && !s.checked_sources && !s.found) return H('We could not read your sources', 'So nothing was compared, and there is no result. Add a file, or a link that opens without signing in.') + `<div class="src">${sources()}</div>` + row(B('Skip this step', 'skip', 'no'));
+  const papers = t === 'sim' ? items.filter(i => i.options).length : 0, more = t === 'sim' ? without(s.found) : '';
+  const head = t === 'sim' && s.share === null ? H(papers ? `We found a source for ${many(papers, 'sentence')}` : 'We found no source to add') : t === 'sim' ? `<div class="score"><b>${pct(share()).replace('under ', '<')}</b><span>of your words match a source without a proper citation</span></div>`.replace('<1%', '&lt;1%') : `<h2>${t === 'hum' ? (items.length === 1 ? 'This sentence might sound like AI' : `These ${items.length} sentences might sound like AI`) : many(items.length, 'possible mistake')}</h2>`;
+  if (!items.length) return (t === 'sim' && s.share === null ? head + miss + (s.found.without.length || s.found.unavailable ? '' : '<p>We read every sentence and saw none that clearly needs one more source. We can miss some, so check your main claims yourself.</p>') + more : t === 'sim' ? head + miss + more + `<p>We compared your text with ${many(s.checked_sources, 'source')} and found nothing to fix. Text from anywhere else would not show here.</p>` : H(t === 'hum' ? 'No stock phrases found' : 'No mistakes found', t === 'hum' ? 'We did not find a sentence to point at. This does not say who wrote the text.' : 'The checker found nothing. It can miss mistakes, so read your text once more.')) + row(B('Continue to ' + after, 'save', 'go', view.busy ? ' disabled' : ''));
+  if (!left) return head + miss + `<p><strong>${used ? `You changed ${used} of ${items.length}.` : 'You kept everything as it was.'}</strong> Tap a marked place in the text to decide again.</p>` + more + (used ? `<label class="tick"><input type="checkbox" data-in="tick"${view.tick ? ' checked' : ''}><span>I read these changes in the text</span></label>` : '') + row(B(view.busy ? 'Saving' : (used ? 'Save and continue to ' : 'Continue to ') + after, 'save', 'go need', view.busy || used && !view.tick ? ' disabled' : ''));
   const nav = `<div class="pgr"><span>${view.at[t] + 1} of ${items.length}</span>${B('Previous', 'go:-1', 'lk')}${B('Next', 'go:1', 'lk')}</div>`, top = head + miss + nav;
   const long = Math.max(700, 2 * c.original.length);
   if (view.edit === '1') return nav + H('Write it your way') + `<label class="f">${t === 'gram' ? 'Your words' : 'Your text'}<textarea data-in="own" rows="${t === 'gram' ? 2 : 6}" maxlength="${long}">${esc(view.typed)}</textarea></label>` + (t === 'sim' ? '<p class="soft">Reworded text from a source still needs its citation.</p>' : '') + row(B('Use my version', 'own', 'go need', view.typed.trim() ? '' : ' disabled'), B('Back', 'edit:', 'no'));
@@ -282,6 +294,10 @@ function panel() {
     if (c.needs === 'source' || view.edit === 'src') {
       const d = { ...c.details, year: c.details?.year === 'n.d.' ? '' : c.details?.year }, F = (l, k, h, m) => `<label class="f">${l}<input data-in="det" maxlength="${m}" value="${esc(d[k] || '')}" placeholder="${h}"></label>`;
       return top + `<h3>${c.needs === 'source' ? 'We need the title of this source' : 'Source details'}</h3><p>${c.needs === 'source' ? `We could not read it in <b>${esc(c.source_name)}</b>. Add what you know, and we write the citation and the reference.` : `Correct what is wrong for <b>${esc(c.source_name)}</b>. We write the citation again.`}</p><div class="dg">${F('Author', 'author', 'Surname, initials', 2000)}${F('Year', 'year', '', 5)}${F('Title', 'title', '', 300)}${F('Page', 'page', 'If known', 20)}</div>` + row(B('Show the citation', 'details', 'go need', d.title ? '' : ' disabled'), c.needs === 'source' ? B('Leave it', 'keep', 'no') : B('Back', 'edit:', 'no')) + B('Write it in your own words instead', 'edit:1', 'lk') + src;
+    }
+    if (c.options) {
+      const o = option(c), list = c.options.length > 1 ? `<div class="picks" role="group" aria-label="Papers we found">${c.options.map((x, i) => `<button type="button" data-do="pick:${i}" aria-pressed="${x === o}">${esc(x.to.slice(x.to.lastIndexOf('(')).replace(/[.!?]+$/, '').slice(1, -1))}</button>`).join('')}</div>` : '';
+      return top + `<h3>This sentence needs a source. We found ${c.options.length > 1 ? 'two' : 'one'}.</h3>${list}<blockquote class="dot">${esc(o.to)}</blockquote><div class="pair"><div><b>${esc(o.source_name)}</b><p>“${esc(o.source_excerpt)}”</p></div></div><div class="warn"><b>Read it before you use it.</b> We read only its summary. <a href="${esc(o.url)}" target="_blank" rel="noopener noreferrer">Open the paper</a></div><p class="soft"><b>For your reference list</b><br>${esc(o.reference)}</p>` + row(B('Use this', 'use'), B('Reword', 'edit:1', 'no'), B('Leave it', 'keep', 'no'));
     }
     if (c.kind === 'check') return top + '<h3>Only part of this is in quotation marks</h3><p>The words below match your source. Check where your quotation starts and ends.</p>' + src + row(B('Edit it', 'edit:1'), B('Leave it', 'keep', 'no'));
     return top + `<h3>${c.reference ? 'We wrote the citation for you' : 'We added the quotation marks for you'}</h3><blockquote class="dot">${esc(c.to)}</blockquote>${c.long ? '<div class="warn">This is a long quotation. Most styles want it as an indented block, and your own words are usually better.</div>' : ''}${c.reference ? `<p class="soft"><b>For your reference list</b><br>${esc(c.reference)}</p>${gaps(c)}<button type="button" class="lk" data-do="ask">Change the source details</button>` : '<p class="soft">The citation is already there.</p>'}` + src + row(B('Use this', 'use'), B('Reword', 'edit:1', 'no'), B('Leave it', 'keep', 'no'));
@@ -376,6 +392,7 @@ app.addEventListener('click', e => {
 app.addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('span[data-do]')) { e.preventDefault(); e.target.click(); } });
 app.addEventListener('input', e => {
   const k = e.target.dataset.in, need = q('.slip .need'); if (!k || !view) return;
+  if (k === 'find') { find = e.target.checked; redraw(); q('[data-in=find]')?.focus(); }
   if (k === 'tick') { view.tick = e.target.checked; need.disabled = !view.tick; }
   if (k === 'own') { view.typed = e.target.value; need.disabled = !view.typed.trim(); }
   if (k === 'det') { const f = [...app.querySelectorAll('[data-in=det]')].map(x => x.value.trim()); need.disabled = !(/^((1[5-9]|20)\d\d[a-z]?|n\.d\.)?$/.test(f[1]) && f[2]); }

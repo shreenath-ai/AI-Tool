@@ -562,12 +562,15 @@ def flow_details(doc: str, body: SourceDetails, request: Request):
         flow.set_details(con, doc, body.source, body.model_dump(exclude={"source", "place"}), body.place)
     return {"ok": True}
 
+class StartOptions(BaseModel):
+    find: bool = True  # similarity checker: also look for papers for sentences without a source
+
 @app.post("/api/flow/{doc}/{step}/start", status_code=202)
-def flow_start(doc: str, step: str, request: Request):
+def flow_start(doc: str, step: str, request: Request, body: StartOptions | None = None):
     account = user(request, True)
     with db.connection() as con:
         con.execute("BEGIN IMMEDIATE")
-        return {"job_id": flow.start(con, account["id"], doc, step)}
+        return {"job_id": flow.start(con, account["id"], doc, step, body.find if body else True)}
 
 class Choices(BaseModel):
     reviewed: bool = False

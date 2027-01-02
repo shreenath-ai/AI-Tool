@@ -90,6 +90,8 @@ WRITINGLAB_MODELS="$APP/models" WRITINGLAB_RUNTIME_VERSION="llama.cpp $LLAMA_TAG
   "$APP/.venv/bin/python" "$APP/scripts/setup_models.py"
 say "Grammar checker (LanguageTool, local only)"
 WRITINGLAB_MODELS="$APP/models" "$APP/.venv/bin/python" "$APP/scripts/setup_models.py" grammar
+# The model that lets the similarity checker look for papers.
+WRITINGLAB_MODELS="$APP/models" "$APP/.venv/bin/python" "$APP/scripts/setup_models.py" sources
 chmod -R a+rX "$APP/models"
 if [ ! -f "$APP/models/detector/manifest.json" ]; then
   echo "No detector model installed: the AI-writing check shows 'Not trained yet' until a detector"

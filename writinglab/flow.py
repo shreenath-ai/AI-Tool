@@ -9,7 +9,7 @@ import time
 from collections import Counter
 from pathlib import Path
 from fastapi import HTTPException
-from . import about, citing, config, db, grammar
+from . import about, citing, config, db, grammar, meaning
 from .extract import build
 from .phrases import plain_words, reason, sentences, stock_phrases
 from .similarity import NARRATIVE_CITATION, NUMERIC_CITATION, PAREN_CITATION, find_quotations, find_reference_list
@@ -113,13 +113,27 @@ def next_step(con, doc):
     return next((step for step in STEPS if not steps.get(step, {}).get("done")), "fin")
 
 
+def finds():
+    """Whether this installation can look for papers."""
+    return config.FIND_SOURCES and meaning.available()
+
+
+def all_sources(data, references):
+    """The student's own sources and the papers we found, by id."""
+    papers = {r["id"]: {"id": r["id"], "name": r["title"], "url": r["url"], "added": None} for r in references.values() if r.get("kind") == "found_paper"}
+    return papers | {s["id"]: s for s in data["sources"]}
+
+
 def source_details(ex, data, references):
     """{source: details} for the citations: what the student typed, else what the source itself or the student's own
     reference list says. "missing" names what we could not find; a source without even a title is left to the student."""
     listed, out = find_reference_list(ex["text"]), {}
     known = [e for e in map(about.entry, ex["text"][listed["start"]:].split("\n\n")[1:]) if e] if listed else []
-    for source in data["sources"]:
+    for source in all_sources(data, references).values():
         typed, ref = data["details"].get(source["id"]), references.get(source["id"], {})
+        if ref.get("kind") == "found_paper":
+            out[source["id"]] = ref["about"] | {"page": "", "missing": []}  # the publisher's record
+            continue
         if typed:
             out[source["id"]] = typed | {"missing": []}
             continue
@@ -167,7 +181,7 @@ def similarity_items(ex, found, data, style, references=None):
     references = references or {}
     known = source_details(ex, data, references)
     text, names = ex["text"], [n for d in known.values() if d["title"] for n in citing.surnames(d)]
-    sources = {s["id"]: s for s in data["sources"]}
+    sources = all_sources(data, references)
     spans, quotations = [], find_quotations(text)
     for match in found["matches"]:
         if not match["counted"] or match["quotation"] == "cited":
@@ -208,11 +222,39 @@ def similarity_items(ex, found, data, style, references=None):
             details = {k: v for k, v in details.items() if k != "pages"} | {"page": page_of(details, references.get(source, {}), exact)}
         item |= {"place": best["source_start"] if not details else exact["source_start"], "details": details}
         item |= improve(text, group, mine, details if details and details["title"] else None, style)
+        item["entry"] = citing.reference(style, details, sources.get(source, {}).get("url"), sources.get(source, {}).get("added")) if details and details["title"] else None
         if item["reference"]:
-            item["reference"] = citing.reference(style, details, sources.get(source, {}).get("url"), sources.get(source, {}).get("added"))["text"]
+            item["reference"] = item["entry"]["text"]
         items.append(item)
     share = 100 * sum(i["words"] for i in items) / len(words) if words else 0
     return items, share
+
+
+def paper_items(ex, found, references, style, taken):
+    """One suggestion for each sentence without a source for which we found a paper: the finished citation and reference entry."""
+    listed, items, names = find_reference_list(ex["text"]), [], {}
+    known = [e for e in map(about.entry, ex["text"][listed["start"]:].split("\n\n")[1:]) if e] if listed else []
+    for claim in found["claims"]:
+        start, end, options = claim["start"], claim["end"], []
+        if any(a < end and start < b for a, b in taken):
+            continue
+        original = ex["text"][start:end]
+        stop = re.search(r"[.!?]+[\"”’')\]]*$", original)
+        for paper in claim["papers"]:
+            source = references.get(paper["id"])
+            if not source:
+                continue
+            details = source["about"] | {"page": ""}
+            # Two sources that would get the same citation cannot be told apart by a reader, so the second is not offered.
+            name = (citing.surnames(details)[0].casefold(), details["year"])
+            if names.setdefault(name, paper["id"]) != paper["id"] or any((citing.surnames(e)[0].casefold(), e["year"][:4]) == name and not about.same_title(e["title"], details["title"]) for e in known):
+                continue
+            entry, at = citing.reference(style, details, source["url"]), stop.start() if stop else len(original)
+            options.append({"source": paper["id"], "source_name": source["title"], "source_excerpt": paper["finding"], "url": source["url"], "details": details,
+                            "to": original[:at] + " " + citing.citation(style, details) + original[at:], "entry": entry, "reference": entry["text"]})
+        if options:
+            items.append({"id": f"p{len(items) + 1}", "start": start, "end": end, "original": original, "kind": "find", "words": 0, "also": [], "needs": None, "long": False, "place": None, "options": options} | options[0])
+    return items
 
 
 def improve(text, group, spans, details, style):
@@ -332,10 +374,20 @@ def read_references(version):
 def items_for(con, owner, step, ex, job, data):
     result, mine = json.loads(job["result"]), settings(con, owner)
     if step == "sim":
-        items, share = similarity_items(ex, result["similarity"], data, mine["style"], read_references(job["version"]))
-        names = {e.split(":")[0] for e in result["errors"]}
-        return {"items": items, "share": share, "checked_sources": len(result["similarity"]["sources"]),
-                "unread": len(data["sources"]) - len(result["similarity"]["sources"]), "errors": sorted(names)}
+        references = read_references(job["version"])
+        items, share = similarity_items(ex, result["similarity"], data, mine["style"], references)
+        names, looked = {e.split(":")[0] for e in result["errors"]}, result.get("found")
+        own = {s["id"] for s in data["sources"]}
+        checked = sum(s["id"] in own for s in result["similarity"]["sources"])
+        out = {"share": share if checked or items else None, "checked_sources": checked, "unread": len(own) - checked, "errors": sorted(names), "found": None}
+        if looked:
+            papers = paper_items(ex, looked, references, mine["style"], [(i["start"], i["end"]) for i in items])
+            busy = [(i["start"], i["end"]) for i in items + papers]
+            # Sentences that surely need a source, for which no paper was clear enough.
+            without = [ex["text"][c["start"]:c["end"]] for c in looked["claims"] if c["strong"] and not any(a < c["end"] and c["start"] < b for a, b in busy)]
+            items = sorted(items + papers, key=lambda i: i["start"])
+            out["found"] = {"papers": len(papers), "looked": len(looked["claims"]), "total": looked["total"], "without": without, "unavailable": (looked["unavailable"] or "").split(":")[0] or None}
+        return {"items": items} | out
     if step == "hum":
         return {"items": result["items"], "found": result["found"], "unavailable": bool(result["unavailable"])}
     return {"items": grammar_items(ex, result, mine["protected"])}
@@ -361,7 +413,7 @@ def state(con, owner, doc):
            "versions": versions, "reviewed": bool(version["reviewed"]), "word_file": version["filename"].lower().endswith(".docx"),
            "reading": {"state": reading["state"], "error": reading["error"]} if reading else None,
            "text": ex["text"] if ex else None, "blocks": ex["blocks"] if ex else [], "words": ex["word_count"] if ex else 0,
-           "warnings": ex["warnings"] if ex else [], "sources": sources, "steps": {}}
+           "warnings": ex["warnings"] if ex else [], "sources": sources, "finds": finds(), "steps": {}}
     for step in STEPS:
         saved = data["steps"].get(step, {})
         if saved.get("done"):
@@ -381,7 +433,8 @@ def state(con, owner, doc):
     if row and row["version"] == version["id"]:
         out["final"] = {"state": row["state"]}
         if row["state"] == "succeeded":
-            out["final"]["share"] = similarity_items(ex, json.loads(row["result"])["similarity"], data, settings(con, owner)["style"])[1]
+            compared = data["steps"].get("sim", {}).get("compared")
+            out["final"]["share"] = similarity_items(ex, json.loads(row["result"])["similarity"], data, settings(con, owner)["style"], read_references(compared) if compared else None)[1]
     return out
 
 
@@ -399,7 +452,7 @@ def words_to_count(con, data, ex):
     return sum(words.values())
 
 
-def start(con, owner, doc, step):
+def start(con, owner, doc, step, find=True):
     owned(con, owner, doc)
     data, version = load(con, doc), newest(con, doc)
     if not version["reviewed"]:
@@ -433,9 +486,12 @@ def start(con, owner, doc, step):
                     con.execute("UPDATE versions SET reviewed=1 WHERE id=?", (source["id"],))
                     ready.append(source["id"])
         links = [s["url"] for s in data["sources"] if s.get("url")]
-        if not ready and not links:
+        find = find and finds()
+        if not ready and not links and not find:
             raise HTTPException(409, "NO_SOURCES: Add a file or a link to compare with.")
         settings_ = {"detector": False, "similarity": True, "reference_ids": ready, "urls": links, "search_queries": [], "keep_sources": True}
+        if find:
+            settings_ |= {"find_sources": True, "private": mine["protected"] + [mine["name"]]}
     elif step == "hum":
         settings_ = {"protected": mine["protected"], "language": mine["spelling"]}
     else:
@@ -472,6 +528,8 @@ def save(owner, doc, step, version_id, choices, reviewed):
         item = items.get(identifier)
         if not item:
             raise HTTPException(422, "UNKNOWN_CHANGE: A chosen change is not in this check. Open the step again.")
+        if item.get("options") and choice.get("pick"):
+            item = item | next((o for o in item["options"] if o["source"] == choice["pick"]), {})
         own = choice.get("own")
         if own is not None:
             value = " ".join(str(own).split())
@@ -484,14 +542,13 @@ def save(owner, doc, step, version_id, choices, reviewed):
         edits.append((item["start"], item["end"], value))
         details = item.get("details")
         if step == "sim" and details and details["title"] and is_cited(value, citing.surnames(details)) and (own is not None or item["reference"]):
-            source = next(s for s in data["sources"] if s["id"] == item["source"])
-            entry = citing.reference(mine["style"], details, source.get("url"), source.get("added"))
+            entry = item["entry"]
             if any(name in value for name in citing.surnames(details)) and entry not in entries:
                 entries.append(entry)
                 cited[item["source"]] = {k: details[k] for k in ("author", "year", "title", "page")}
     record = {"done": True, "used": len(edits), "total": len(items), "job": saved.get("job")}
     if step == "sim":
-        record |= {"share": found.get("share"), "skipped": not row, "compared": version["id"] if row else None}
+        record |= {"share": found.get("share"), "skipped": not row, "compared": version["id"] if row and found["share"] is not None else None}
     new = None
     if edits:
         if not reviewed:

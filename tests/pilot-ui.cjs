@@ -19,11 +19,17 @@ function flow(state) {
   const found = { author: 'Hart, J.', year: 'n.d.', title: 'Getting <b>there</b>', page: '', found: true, missing: ['year'] }, d = state.details;
   const cite = { place: 7, needs: null, to: `“Students copied these words from a source <b>here</b>” (Hart, ${d ? '2021, p. 4' : 'n.d.'}).`, reference: `Hart, J. (${d ? 2021 : 'n.d.'}). Getting <b>there</b>.`, details: d || found };
   return { id: ID, title: 'essay <i>.docx', delete_on: 1700600000, version: 'v' + state.version, versions: state.version, reviewed: state.reviewed, word_file: true, reading: { state: 'succeeded' },
-    text, blocks, words: 30, warnings: ['Pictures and drawings are not read.'], sources: state.sources.map(name => ({ id: 's1', name, state: 'ready', details: state.details })),
-    steps: { sim: step('sim', 'j1', [{ id: 's1', ...where('Students copied these words from a source <b>here</b>.'), kind: 'quote', source: 's1', source_name: state.sources[0], source_excerpt: 'copied <script>alert(1)</script> words', also: [], words: 12, long: false, ...cite }], { share: 40, checked_sources: 1, unread: 0 }),
+    text, blocks, finds: !!state.finds, words: 30, warnings: ['Pictures and drawings are not read.'], sources: state.sources.map(name => ({ id: 's1', name, state: 'ready', details: state.details })),
+    steps: { sim: state.papers ? step('sim', 'j1', [paperItem()], { share: null, checked_sources: 0, unread: 0, found: { papers: 1, looked: 2, total: 2, without: ['There is few evidence.'], unavailable: null } }) : step('sim', 'j1', [{ id: 's1', ...where('Students copied these words from a source <b>here</b>.'), kind: 'quote', source: 's1', source_name: state.sources[0], source_excerpt: 'copied <script>alert(1)</script> words', also: [], words: 12, long: false, ...cite }], { share: 40, checked_sources: 1, unread: 0 }),
       hum: step('hum', 'j2', [{ id: 'h1', ...where('It is important to note that buses matter a lot.'), to: 'Buses matter a lot.', reason: '“It is important to note that” is a stock phrase.', changes: [{ action: 'removed', category: 'qualifiers', value: 'note', count: 1 }] }]),
       gram: step('gram', 'j3', [{ id: 'g1', ...where('few'), message: 'Use “little”.', kind: 'grammar', replacements: ['little', 'less'], to: 'little' }]) },
     ...(state.final ? { final: { state: 'succeeded', share: 0 } } : {}) };
+}
+
+function paperItem() {
+  const option = (source, who, url) => ({ source, source_name: `A paper by ${who} <b>x</b>`, source_excerpt: 'Buses matter <i>a lot</i> for students.', url, to: `It is important to note that buses matter a lot (${who}).`, reference: `${who}. Title. Journal, 1(2), 3-4. ${url}`, details: {} });
+  const options = [option('pa', 'Hart & Müller, 2021', 'https://doi.org/10.1000/a'), option('pb', 'Osei, 2019', 'https://doi.org/10.1000/b')];
+  return { id: 'p1', ...where('It is important to note that buses matter a lot.'), kind: 'find', words: 0, also: [], needs: null, long: false, place: null, options, ...options[0] };
 }
 
 async function run(browser) {
@@ -31,7 +37,7 @@ async function run(browser) {
   page.setDefaultTimeout(4000);
   const errors = [], sent = [];
   let signedIn = true, expired = false, setup = false, profile = null, documents = [];
-  const state = {version:1, reviewed:false, sources:[], details:null, started:{}, done:{}, final:false};
+  const state = {finds:false, papers:false, version:1, reviewed:false, sources:[], details:null, started:{}, done:{}, final:false};
   page.on('pageerror', e => errors.push(e.message));
   page.on('console', m => { if (/Content Security Policy/i.test(m.text())) errors.push(m.text()); });
   await page.route('**/*', async route => {
@@ -61,7 +67,7 @@ async function run(browser) {
     else if (key==='/api/versions/v1/confirm') { state.reviewed=true; sent.push({key,...body}); json={ok:true}; }
     else if (key==='/api/flow/'+ID) json=flow(state);
     else if (key==='/api/flow/'+ID+'/details') { state.details=body; sent.push({key,...body}); json={ok:true}; }
-    else if (key.endsWith('/start')) { const k=key.split('/')[4]; if (k==='final') state.final=true; else state.started[k]=true; sent.push({key:'start '+k}); json={job_id:'j'}; }
+    else if (key.endsWith('/start')) { const k=key.split('/')[4]; if (k==='final') state.final=true; else state.started[k]=true; sent.push({key:'start '+k,...body}); json={job_id:'j'}; }
     else if (key.endsWith('/save')) { const k=key.split('/')[4]; sent.push({key:'save '+k,...body}); const used=Object.keys(body.choices).length; state.done[k]={used}; if (used) state.version++; json={version:'v',used}; }
     else if (key==='/api/logout') { signedIn=false; json={}; }
     else if (['/api/login','/api/register','/api/setup'].includes(key)) {
@@ -179,6 +185,38 @@ async function run(browser) {
   assert.equal(await page.getByText('Download Word').getAttribute('href'),`/api/documents/${ID}/word`);
   await everyWidth('download');
   assert.equal(await page.locator('.wk script, .essay b, .tt i').count(),0); // text from files is never run as code
+  // Finding papers: one press, two papers to choose from, a link to read it, and no key words sent when switched off.
+  Object.assign(state,{finds:true,papers:true,version:1,reviewed:false,sources:[],details:null,started:{},done:{},final:false});
+  await page.evaluate(()=>sessionStorage.clear());
+  await page.reload();
+  await page.getByText('Is this your text?').waitFor();
+  assert(await page.locator('[data-in=find]').isChecked());
+  await everyWidth('read-papers');
+  await page.check('#ok');
+  await page.getByRole('button',{name:'Start the check'}).click();
+  await page.getByText('We found a source for 1 sentence').waitFor();
+  assert.equal(sent.find(x=>x.key==='start sim'&&x.find===true)?.find,true);
+  await page.locator('.slip blockquote').getByText('a lot (Hart & Müller, 2021).').waitFor();
+  assert.equal(await page.locator('.slip .warn a').getAttribute('href'),'https://doi.org/10.1000/a');
+  await everyWidth('papers');
+  await act('pick:1');
+  await page.locator('.slip blockquote').getByText('a lot (Osei, 2019).').waitFor();
+  await act('use');
+  assert.equal(await page.locator('.essay .ink').textContent(),'It is important to note that buses matter a lot (Osei, 2019).');
+  await page.getByText('1 more sentence may need a source').click();
+  await page.getByText('There is few evidence.').last().waitFor();
+  await everyWidth('papers-end');
+  await page.check('[data-in=tick]');
+  await act('save');
+  assert.deepEqual(sent.filter(x=>x.key==='save sim').at(-1).choices,{p1:{pick:'pb'}});
+  Object.assign(state,{version:1,reviewed:false,started:{},done:{}});
+  await page.reload();
+  await page.locator('[data-in=find]').uncheck();
+  await page.check('#ok');
+  const starts=sent.length;
+  await page.getByRole('button',{name:'Start the check'}).click();
+  await page.getByText('Skip this step').waitFor();
+  assert(!sent.slice(starts).some(x=>x.key==='start sim'));
   await page.locator('.me').click();
   await page.getByText('What we keep').waitFor();
   await everyWidth('profile');

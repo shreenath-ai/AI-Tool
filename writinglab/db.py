@@ -78,15 +78,17 @@ def extraction(version):
 
 # The worker takes short jobs (extraction, analysis, grammar check) before Humanizer revisions, oldest first within each group.
 # A revision ties up the model for 10-30 s; an extraction takes about 1 s and should not wait behind it.
-QUEUE_PRIORITY = "CASE WHEN kind IN ('rewrite','humanize') THEN 1 ELSE 0 END"
+# Looking for papers takes one to three minutes, so such a check waits with the revisions.
+FINDS = "config LIKE '%\"find_sources\": true%'"
+QUEUE_PRIORITY = f"CASE WHEN kind IN ('rewrite','humanize') OR {FINDS} THEN 1 ELSE 0 END"
 # Cautious seconds per job, used only to tell a waiting student roughly how long the wait is.
-JOB_ESTIMATE_SECONDS = {"extract": 5, "analyse": 10, "grammar": 15, "rewrite": 30, "humanize": 45, "recheck": 5}
+JOB_ESTIMATE_SECONDS = {"extract": 5, "analyse": 10, "grammar": 15, "rewrite": 30, "humanize": 45, "recheck": 5, "find": 90}
 
 def queue_position(con, job):
     """Jobs that will run before this queued job, and a cautious wait estimate in whole minutes."""
-    priority = 1 if job["kind"] in ("rewrite", "humanize") else 0
-    rows = con.execute(f"SELECT kind,count(*) FROM jobs WHERE state='running' OR (state='queued' AND cancel=0 AND id<>? AND "
-                       f"({QUEUE_PRIORITY}<? OR ({QUEUE_PRIORITY}=? AND created<?))) GROUP BY kind",
+    priority = con.execute(f"SELECT {QUEUE_PRIORITY} FROM jobs WHERE id=?", (job["id"],)).fetchone()[0]
+    rows = con.execute(f"SELECT CASE WHEN {FINDS} THEN 'find' ELSE kind END AS what,count(*) FROM jobs WHERE state='running' OR (state='queued' AND cancel=0 AND id<>? AND "
+                       f"({QUEUE_PRIORITY}<? OR ({QUEUE_PRIORITY}=? AND created<?))) GROUP BY what",
                        (job["id"], priority, priority, job["created"])).fetchall()
     ahead = sum(count for _, count in rows)
     seconds = sum(JOB_ESTIMATE_SECONDS.get(kind, 30) * count for kind, count in rows)

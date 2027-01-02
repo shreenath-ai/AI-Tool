@@ -56,8 +56,39 @@ def citation(style, details, page=True):
     return f"({names}, {details['year']}{(', pp. ' if re.search('[-–,]', number) else ', p. ') + number if number else ''})"
 
 
+def article(style, details, url):
+    """An article in a journal, from the publisher's record: {"text", "italic"} with the journal in italics."""
+    people, title, journal = authors(details["author"]), details["title"].strip().rstrip("."), details["journal"]
+    full = [f"{a}, {b}" if b else a for a, b in people]
+    volume, issue, pages, year = details.get("volume"), details.get("issue"), details.get("page_range") or "", details["year"]
+    stop = "" if title[-1:] in "?!" else "."
+    if style == "APA":
+        names = full[0] if len(full) == 1 else ", ".join(full[:-1]) + ", & " + full[-1]
+        if len(full) > 20:
+            names = ", ".join(full[:19]) + ", . . . " + full[-1]
+        place = journal + (f", {volume}" if volume else "") + (f"({issue})" if volume and issue else "") + (f", {pages}" if pages else "")
+        return {"text": f"{names}{'' if names.endswith('.') else '.'} ({year}). {title}{stop} {place}. {url}", "italic": journal}
+    if style == "Harvard":
+        names = full[0] if len(full) == 1 else full[0] + " et al." if len(full) > 3 else ", ".join(full[:-1]) + " and " + full[-1]
+        place = journal + (f", {volume}" if volume else "") + (f"({issue})" if volume and issue else "") + (f", {'pp. ' if '-' in pages else 'p. '}{pages}" if pages else "")
+        return {"text": f"{names} ({year}) ‘{title}’, {place}. Available at: {url}.", "italic": journal}
+    rest = [f"{b} {a}".strip() for a, b in people[1:]]
+    if style == "MLA":
+        names = full[0] if not rest else f"{full[0]}, et al" if len(rest) > 1 else f"{full[0]}, and {rest[0]}"
+        place = ", ".join(x for x in (journal, volume and f"vol. {volume}", issue and f"no. {issue}", year, pages and f"{'pp.' if '-' in pages else 'p.'} {pages}") if x)
+        return {"text": f"{names.rstrip('.')}. “{title}{stop}” {place}, {url}.", "italic": journal}
+    if len(rest) > 9:
+        names = ", ".join([full[0]] + rest[:6]) + ", et al"
+    else:
+        names = full[0] if not rest else ", ".join([full[0]] + rest[:-1]) + ", and " + rest[-1]
+    place = journal + (f" {volume}" if volume else "") + (f" ({issue})" if volume and issue else "") + (f": {pages}" if pages and volume else f", {pages}" if pages else "")
+    return {"text": f"{names.rstrip('.')}. {year}. “{title}{stop}” {place}. {url}.", "italic": journal}
+
+
 def reference(style, details, url=None, seen=None):
     """{"text", "italic"} for the reference list. Nothing is filled in that is not in the details."""
+    if details.get("journal") and details["author"] and url:
+        return article(style, details, url)
     people, title = authors(details["author"]), details["title"].strip().rstrip(".")
     full = [f"{a}, {b}" if b else a for a, b in people]
     day = time.localtime(seen or time.time())

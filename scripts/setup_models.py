@@ -11,6 +11,10 @@ downloads the grammar checker instead: LanguageTool (LGPL-2.1) into models/langu
 against a pinned size and SHA-256, and on Windows a Java 21 runtime (Eclipse Temurin, GPL-2.0 with
 Classpath Exception) checked against the publisher's SHA-256. On Linux, Java comes from the system
 package (deploy/linux/install.sh installs openjdk-21-jre-headless).
+
+    python scripts/setup_models.py sources
+
+downloads the small model the similarity checker needs to look for papers, checked against pinned SHA-256 values.
 """
 import hashlib
 import json
@@ -120,7 +124,23 @@ def grammar(models):
     (folder / "manifest.json").write_text(json.dumps(manifest, indent=2), encoding="utf-8")
     print("Grammar checker ready in", folder, flush=True)
 
+# The small model that compares the meaning of sentences when the similarity checker looks for papers (writinglab/meaning.py).
+MEANING = "https://huggingface.co/sentence-transformers/all-MiniLM-L6-v2/resolve/c9745ed1d9f207416be6d2e6f8de32d1f16199bf/"
+MEANING_FILES = {"model.safetensors": "53aa51172d142c89d9012cce15ae4d6cc0ca6895895114379cacb4fab128d9db",
+                 "vocab.txt": "07eced375cec144d27c900241f3e339478dec958f92fddbc551f295c992038a3"}
+
+def sources(models):
+    folder = models / "sentence-meaning"
+    folder.mkdir(parents=True, exist_ok=True)
+    print("Downloading all-MiniLM-L6-v2 (Apache-2.0, 91 MB) from huggingface.co", flush=True)
+    for name, expected in MEANING_FILES.items():
+        if download(MEANING + name, folder / name, expected) != expected:
+            raise RuntimeError(f"{name} does not match the pinned SHA-256. Delete {folder} and try again.")
+    print("Model for finding papers ready in", folder, flush=True)
+
 def main():
+    if sys.argv[1:] == ["sources"]:
+        return sources(Path(os.environ.get("WRITINGLAB_MODELS", str(ROOT / "models"))))
     if sys.argv[1:] == ["grammar"]:
         return grammar(Path(os.environ.get("WRITINGLAB_MODELS", str(ROOT / "models"))))
     models = Path(os.environ.get("WRITINGLAB_MODELS", str(ROOT / "models")))

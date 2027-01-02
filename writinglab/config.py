@@ -25,6 +25,10 @@ CHECKS_PER_DOCUMENT = 20
 SIGNUPS_PER_DAY = whole_number("WRITINGLAB_SIGNUPS_PER_DAY", 3, 1, 1000)
 # Student accounts not signed in to for this many days are deleted with their documents. 0 keeps them.
 INACTIVE_DAYS = whole_number("WRITINGLAB_INACTIVE_DAYS", 365, 0, 3650)
+# Look for papers for sentences without a source: key words go to OpenAlex, Europe PMC and Crossref. 0 switches it off.
+FIND_SOURCES = whole_number("WRITINGLAB_FIND_SOURCES", 1, 0, 1) == 1
+# A free OpenAlex key allows about ten times as many searches a day. Never commit it.
+OPENALEX_KEY = os.environ.get("WRITINGLAB_OPENALEX_KEY", "").strip()
 LLAMA_URL = os.environ.get("WRITINGLAB_LLAMA_URL", "http://127.0.0.1:8081")
 SECURE_COOKIE = os.environ.get("WRITINGLAB_SECURE_COOKIE", "0") == "1"
 LOCAL_HOSTS = ("127.0.0.1", "localhost", "testserver", "::1")

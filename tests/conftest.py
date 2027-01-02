@@ -10,6 +10,7 @@ def isolated(tmp_path, monkeypatch):
     monkeypatch.setenv("WRITINGLAB_DATA", str(tmp_path))
     monkeypatch.setattr(main, "SIGNUPS_PER_DAY", 1000)  # every test client shares one address; the limit has its own test
     monkeypatch.setattr(config, "DAILY_WORDS", 0)  # off unless a test switches it on
+    monkeypatch.setattr(config, "FIND_SOURCES", False)  # no test asks the real databases
     config.prepare()
     db.init()
     return tmp_path

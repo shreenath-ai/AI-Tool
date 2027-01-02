@@ -60,28 +60,30 @@ def rewrite(text, protected=None):
             "model": manifest, "prompt_sha256": sha(PROMPT), "seconds": round(time.monotonic() - started, 2),
             "settings": {"temperature": .2, "seed": 42}, "requires_human_acceptance": True}
 
-def generate(system, content, max_tokens, temperature=.2, seed=42, timeout=210):
-    """Ask the local model. Returns (text, model manifest)."""
+def ask_model(payload, timeout):
+    """One request to the local model; its whole reply."""
     parsed = urlsplit(LLAMA_URL)
     if parsed.hostname not in ("localhost", "127.0.0.1", "::1"):
         raise ValueError("LOCAL_MODEL_ONLY: Remote generation is disabled.")
-    path = MODELS / "rewriter.json"
-    if not path.exists():
-        raise ValueError("MODEL_UNAVAILABLE: Local rewriting model is not configured.")
-    manifest = json.loads(path.read_text(encoding="utf-8"))
     try:
         with httpx.Client(timeout=timeout, trust_env=False) as client:
             key_path = DATA / "model.key"
             if not key_path.exists():
                 raise ValueError("MODEL_KEY_MISSING: Start the model with the project launcher.")
-            response = client.post(LLAMA_URL + "/v1/chat/completions", headers={"Authorization": "Bearer " + key_path.read_text().strip()}, json={
-                "model": "local-rewriter", "messages": [{"role": "system", "content": system},
-                                                         {"role": "user", "content": content}],
-                "temperature": temperature, "seed": seed, "max_tokens": max_tokens})
+            response = client.post(LLAMA_URL + "/v1/chat/completions", headers={"Authorization": "Bearer " + key_path.read_text().strip()}, json={"model": "local-rewriter"} | payload)
             response.raise_for_status()
-            body = response.json()
+            return response.json()
     except Exception as exc:
         raise ValueError("MODEL_UNAVAILABLE: Start the local model server or retry later.") from exc
+
+def generate(system, content, max_tokens, temperature=.2, seed=42, timeout=210):
+    """Ask the local model for text. Returns (text, model manifest)."""
+    path = MODELS / "rewriter.json"
+    if not path.exists():
+        raise ValueError("MODEL_UNAVAILABLE: Local rewriting model is not configured.")
+    manifest = json.loads(path.read_text(encoding="utf-8"))
+    body = ask_model({"messages": [{"role": "system", "content": system}, {"role": "user", "content": content}],
+                      "temperature": temperature, "seed": seed, "max_tokens": max_tokens}, timeout)
     choice = body["choices"][0]
     if choice.get("finish_reason") == "length":
         raise ValueError("REVISION_TRUNCATED: Candidate exceeded the output limit; original retained.")

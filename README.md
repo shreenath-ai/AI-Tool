@@ -94,6 +94,16 @@ To configure your own free search account, set `TAVILY_API_KEY` in the launching
 
 Review the exact outgoing excerpts and provide per-document consent. The beta does not automatically anonymise them. Provider retention/processing terms must be reviewed before sensitive documents are enabled. URLs are fetched with public-IP validation, address pinning, redirect revalidation, bounded time and response size. Paywalled, blocked, compressed or unsupported sources may not be retrievable.
 
+## Finding papers for citations
+
+The similarity checker looks for real research papers for sentences without a source and writes the citation and reference entry. It needs the local rewriting model and one small extra model (91 MB, checked against pinned SHA-256 hashes):
+
+```powershell
+.\.venv\Scripts\python.exe scripts\setup_models.py sources
+```
+
+Only key words go to OpenAlex, Europe PMC and Crossref. How it works, its limits and measurements: [docs/FLOW.md](docs/FLOW.md). `WRITINGLAB_FIND_SOURCES=0` switches it off.
+
 ## Installation on another machine
 
 Python 3.13 and a CPU with sufficient RAM are required. The current development environment reuses existing system NumPy/SciPy/scikit-learn installations through a virtual environment. For a clean machine, install the pinned requirements into an ordinary isolated environment:

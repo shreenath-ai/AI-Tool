@@ -5,6 +5,7 @@ import time
 from . import db
 from .text import sha
 
+FIND_END = 205  # seconds after the start at which the search for papers begins no new sentence
 FETCH_BUDGET = 150  # seconds for all source fetches; the worker kills analysis jobs at 240 s.
 
 def run(job_id):
@@ -15,7 +16,10 @@ def run(job_id):
         job = dict(row)
         version = con.execute("SELECT * FROM versions WHERE id=?", (job["version"],)).fetchone()
     cfg = json.loads(job["config"])
-    partial = False
+    partial, began = False, time.monotonic()
+    def progress(text):
+        with db.connection() as con:
+            con.execute("UPDATE jobs SET stage=? WHERE id=? AND state='running'", (text, job_id))
     try:
         if job["kind"] == "extract":
             from .isolation import extract
@@ -29,9 +33,6 @@ def run(job_id):
         elif job["kind"] == "humanize":
             from .flow import suggest
             ex = db.extraction(job["version"])
-            def progress(text):
-                with db.connection() as con:
-                    con.execute("UPDATE jobs SET stage=? WHERE id=? AND state='running'", (text, job_id))
             result = suggest(ex, cfg["protected"], progress, cfg["language"]) | {"document_sha256": ex["text_sha256"]}
         elif job["kind"] == "recheck":
             from .similarity import compare
@@ -89,13 +90,18 @@ def run(job_id):
                         references.append(fetch(url))
                     except ValueError as exc:
                         result["errors"].append(str(exc))
+                mine = len(references)
+                if cfg.get("find_sources"):
+                    from . import finding
+                    result["found"] = finding.find(ex, cfg["private"], progress, budget=min(finding.BUDGET, FIND_END - (time.monotonic() - began)))
+                    references += result["found"].pop("references")
                 # What a source says about itself is for the citation only, not part of the comparison result.
                 result["similarity"] = compare(ex["text"], [{k: v for k, v in r.items() if k not in ("about", "pages")} for r in references])
                 if cfg.get("keep_sources"):
                     db.write_json(db.version_path(job["version"]) / "sources.json", references)
                 result["similarity"]["discovery"] = {"queries_attempted": len(cfg["search_queries"]), "urls_attempted": len(attempted),
                     "verified_web_sources": sum(bool(r.get("verified_fetch")) for r in references), "complete_web_coverage": False}
-                if not references:
+                if not mine and not cfg.get("find_sources"):
                     result["similarity"]["state"] = "sources_unavailable"
                     result["similarity"]["coverage"] = None
                     result["similarity"]["match_coverage"] = None
